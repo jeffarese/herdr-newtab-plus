@@ -1,6 +1,6 @@
 [package]
 name = "herdr-newtab-plus"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2021"
 rust-version = "1.88"
 description = "New tab for Herdr with a folder picker that completes real paths, and an optional agent to start"

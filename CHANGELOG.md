@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.2
+
+- The footer's `⇥ agents: pick, move, add` has a shorter form, `⇥ agents:
+  pick, edit`, for a footer the full one does not fit. 0.3.1 fell straight
+  back to `⇥ agents` there, and a popup with `^Y skip perms` showing and a
+  three-digit folder count is two columns too narrow for the full hint: the
+  case 0.3.1 was for.
+
 ## 0.3.1
 
 - What the agent row can do is said before `⇥` is pressed. The footer's hint
