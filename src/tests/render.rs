@@ -748,15 +748,39 @@ mod agent_row {
     }
 
     #[test]
-    fn a_crowded_row_gives_that_up_before_a_chip() {
+    fn a_full_row_closes_up_and_then_keeps_the_sign_alone() {
+        let roomy = width(&plain(&render::chips_row_as(&theme(), 200, &chips(), 0, false, false).text));
+        let at = |w: isize| {
+            let row = render::chips_row_as(&theme(), w, &chips(), 0, false, false);
+            let flat = plain(&row.text);
+            assert!(flat.contains("pi"), "{}", flat); // never at a chip's expense
+            assert!(width(&flat) <= w);
+            (row.add.0 >= 0).then(|| char_slice(&flat, row.add.0, row.add.1))
+        };
+        assert_eq!(at(roomy).as_deref(), Some(render::CHIP_ADD));
+        assert_eq!(at(roomy - 1).as_deref(), Some(render::CHIP_ADD)); // one column less air
+        assert_eq!(at(roomy - 2).as_deref(), Some(render::CHIP_ADD_SHORT));
+        assert_eq!(at(roomy - 6).as_deref(), Some(render::CHIP_ADD_SHORT));
+        assert_eq!(at(roomy - 7), None); // only the chips fit
+    }
+
+    #[test]
+    fn a_row_that_scrolls_has_no_room_to_say_it() {
         let row = render::chips_row_as(&theme(), 44, &crowded(), 10, false, false);
         assert_eq!(row.add, (-1, -1));
-        assert!(!plain(&row.text).contains(render::CHIP_ADD));
-        // and a row that only just fits its chips does not squeeze it in
-        let needed = width(&plain(&render::chips_row_as(&theme(), 200, &chips(), 0, false, false).text));
-        let tight = render::chips_row_as(&theme(), needed - 1, &chips(), 0, false, false);
-        assert_eq!(tight.add, (-1, -1));
-        assert!(plain(&tight.text).contains("pi"));
+        assert!(!plain(&row.text).contains('+'));
+    }
+
+    #[test]
+    fn the_footer_knows_whether_every_hint_fits() {
+        let hints: Vec<(String, String)> = [("\u{21e5}", "agents: pick, move, add"), ("\u{23ce}", "create")]
+            .iter()
+            .map(|(k, l)| (k.to_string(), l.to_string()))
+            .collect();
+        assert!(render::footer_holds(80, &hints, "1/8", "? help"));
+        assert!(!render::footer_holds(40, &hints, "1/8", "? help"));
+        let shown = plain(&render::render_footer(&theme(), 80, &hints, "1/8", "? help"));
+        assert!(shown.contains("agents: pick, move, add") && shown.contains("? help"));
     }
 
     #[test]

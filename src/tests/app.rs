@@ -265,6 +265,17 @@ mod agent_chip {
     }
 
     #[test]
+    fn the_footer_says_what_tab_is_for_while_there_is_room() {
+        let mut app = app();
+        let wide = plain(&app.frame(107, 20));
+        assert!(wide.contains("\u{21e5} agents: pick, move, add"), "{}", wide);
+        assert!(wide.contains("esc close") && wide.contains("? help")); // and costs no other hint
+        let narrow = plain(&app.frame(70, 20));
+        assert!(narrow.contains("\u{21e5} agents "), "{}", narrow);
+        assert!(!narrow.contains("pick, move"));
+    }
+
+    #[test]
     fn a_click_on_a_chip_puts_the_arrows_on_the_row() {
         let mut app = app();
         app.frame(100, 20);

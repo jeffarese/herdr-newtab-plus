@@ -552,6 +552,7 @@ pub struct ChipsRow {
 /// What the row ends with, to say it can be added to and to give the mouse
 /// somewhere to do it. The first thing shed when the chips need the room.
 pub const CHIP_ADD: &str = "+ add";
+pub const CHIP_ADD_SHORT: &str = "+";
 
 /// The row's label, lit and barred while the arrows are on the row: the same
 /// bar the list puts on the folder you are on.
@@ -641,12 +642,21 @@ pub fn chips_row_as(
         }
         return ChipsRow { text: text(theme, &fit(&flat, width)), spans: vec![(-1, -1); count], add: (-1, -1) };
     }
+    // With air and in words where there is room, closer in on a full row, and
+    // as the sign alone before it is given up: a row of nine agents is the
+    // row most likely to want arranging, and the one with the least room to
+    // say that it can be.
     let mut add = (-1, -1);
-    let gap = 3;
-    if head == 0 && tail >= count && column + gap + display_width(CHIP_ADD) as isize <= width {
-        out.push(" ".repeat(gap as usize));
-        out.push(text(theme, &[Segment::new(if focused { "muted" } else { "dim" }, CHIP_ADD)]));
-        add = (column + gap, column + gap + display_width(CHIP_ADD) as isize);
+    if head == 0 && tail >= count {
+        for (gap, label) in [(3, CHIP_ADD), (2, CHIP_ADD), (2, CHIP_ADD_SHORT), (1, CHIP_ADD_SHORT)] {
+            let end = column + gap + display_width(label) as isize;
+            if end <= width {
+                out.push(" ".repeat(gap as usize));
+                out.push(text(theme, &[Segment::new(if focused { "muted" } else { "dim" }, label)]));
+                add = (column + gap, end);
+                break;
+            }
+        }
     }
     ChipsRow { text: out.concat(), spans, add }
 }
@@ -799,16 +809,7 @@ fn hint_row(groups: &[Vec<Segment>], gap: &str) -> Vec<Segment> {
 /// way into the help panel, and it is never shed: a crowded row keeps the key
 /// and gives up its label instead.
 pub fn render_footer(theme: &Theme, width: isize, hints: &[(String, String)], counter: &str, guide: &str) -> String {
-    let hint_groups: Vec<Vec<Segment>> = hints
-        .iter()
-        .map(|(key, label)| {
-            let mut group = vec![Segment::new("muted", key.clone())];
-            if !label.is_empty() {
-                group.push(Segment::new("dim", format!(" {}", label)));
-            }
-            group
-        })
-        .collect();
+    let hint_groups = hint_groups(hints);
     let mut spellings = vec![guide.to_string()];
     if let Some((first, _)) = guide.split_once(' ') {
         spellings.push(first.to_string());
@@ -829,6 +830,28 @@ pub fn render_footer(theme: &Theme, width: isize, hints: &[(String, String)], co
         segments.extend(tail);
     }
     text(theme, &fit(&segments, width))
+}
+
+fn hint_groups(hints: &[(String, String)]) -> Vec<Vec<Segment>> {
+    hints
+        .iter()
+        .map(|(key, label)| {
+            let mut group = vec![Segment::new("muted", key.clone())];
+            if !label.is_empty() {
+                group.push(Segment::new("dim", format!(" {}", label)));
+            }
+            group
+        })
+        .collect()
+}
+
+/// Whether the footer shows every one of these hints, with its corner
+/// spelled out, at this width. A hint with more to say asks this first, and
+/// says less when the answer is no: words are not worth a key.
+pub fn footer_holds(width: isize, hints: &[(String, String)], counter: &str, guide: &str) -> bool {
+    let groups = hint_groups(hints);
+    let (_, kept) = footer_hints(&groups, width - width_of(&footer_tail(guide, counter)) - 2);
+    kept == groups.len() && width_of(&hint_row(&groups, "  ")) + width_of(&footer_tail(guide, counter)) < width
 }
 
 /// The right-hand corner: the way into the help, then how many folders.

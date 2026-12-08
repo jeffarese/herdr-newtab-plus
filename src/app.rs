@@ -30,6 +30,10 @@ use crate::theme::Theme;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+/// What the footer says ⇥ is for, and what it says when that does not fit.
+pub const AGENTS_HINT: &str = "agents: pick, move, add";
+pub const AGENTS_HINT_SHORT: &str = "agents";
+
 pub const ESC_TIMEOUT: f64 = 0.06;
 pub const STATUS_SECONDS: f64 = 2.5;
 
@@ -942,7 +946,7 @@ impl Picker {
             hints.push(pair("⇥", "complete"));
             hints.push(pair("⇧⇥", "agents"));
         } else {
-            hints.push(pair("⇥", "agents"));
+            hints.push(pair("⇥", AGENTS_HINT));
             hints.push(pair("→", "complete"));
         }
         hints.push(pair("↑↓", "folder"));
@@ -1082,7 +1086,14 @@ impl Picker {
         if layout.footer {
             let counter =
                 if self.rows.is_empty() { String::new() } else { format!("{}/{}", self.selected + 1, self.rows.len()) };
-            let hints = self.hints();
+            // What ⇥ leads to is the one thing here that cannot be guessed, so
+            // it is said in full while every hint still fits beside it.
+            let mut hints = self.hints();
+            if !render::footer_holds(layout.inner_width, &hints, &counter, self.guide()) {
+                for hint in hints.iter_mut().filter(|hint| hint.1 == AGENTS_HINT) {
+                    hint.1 = AGENTS_HINT_SHORT.to_string();
+                }
+            }
             lines.push(format!(
                 "{}{}",
                 pad,

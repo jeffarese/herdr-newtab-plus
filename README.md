@@ -57,7 +57,7 @@ do spelled out above the hints:
    agent  shell   claude   agp   codex   opencode   pi    + add
    → new tab in Atlas  ·  claude                                                      smart   tab   space
      smart — a tab when that folder already has a space open, a new space when it does not
-   ⇥ agents   → complete   ↑↓ folder   ^T smart   ^Y skip perms   ⏎ create   esc close         ? help  1/8
+   ⇥ agents: pick, move, add  → complete  ↑↓ folder  ^T smart  ^Y skip perms  ⏎ create  esc close  ? help  1/8
 ```
 
 That is the plain-text view, with the folder preview hidden. In a terminal the
@@ -128,7 +128,9 @@ the plugin to a different key; nothing here depends on owning the original one.
 | click | first click selects, second creates; click an agent to pick it, `+ add` to add one |
 
 The popup has two fields, the folder and the agent, and `⇥` is how the arrows
-get from one to the other. On the agent row the bar that marks your folder in
+get from one to the other. The footer says so before you have pressed it, `⇥
+agents: pick, move, add`, for as long as that fits beside the other hints, and
+the row ends in `+ add`, or in a bare `+` when the agents leave it no room. On the agent row the bar that marks your folder in
 the list marks the row too, and the hints become the row's own:
 
 ```
@@ -315,7 +317,7 @@ yellow:
    agent  shell   claude   codex!   opencode   pi    + add
    → new tab in Atlas  ·  codex (skip permissions)                                    smart   tab   space
      smart — a tab when that folder already has a space open, a new space when it does not
-   ⇥ agents   → complete   ↑↓ folder   ^T smart   ^Y prompts off   ⏎ create   esc close        ? help  1/8
+   ⇥ agents: pick, move, add  → complete  ↑↓ folder  ^T smart  ^Y prompts off  ⏎ create  esc close ? help  1/8
 ```
 
 Every CLI spells this differently, so the flags are a table of what has been
