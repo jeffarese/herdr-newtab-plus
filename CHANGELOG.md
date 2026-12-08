@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.3.0
+
+The agent row is a field of its own now, and the row is yours to arrange.
+
+- `⇥` puts the arrows on the agent row instead of stepping to the next agent
+  (`⇧⇥` always does, `⇥` only when there is no completion to accept). There
+  `←` `→` pick the agent, `home` and `end` go to the ends, and `↑` `↓` still
+  move the folders, so both choices are made with the arrows. `⇥` goes back.
+  The row is marked with the bar the list uses for its folder, the folder's
+  prompt goes quiet, and the hints become the row's own. Typing, backspace,
+  `ctrl+w` and `ctrl+u` on the row go back to the folder and act there.
+  **This changes a key**: `⇥` `⇥` used to mean "two agents along"; it is now
+  `⇥` `→` `→`.
+- Reorder the row: `⇧←` `⇧→` carry the agent you are on along it (`alt` and
+  `ctrl` with the arrow do the same, for terminals that keep shift). The first
+  chip is the one a folder with no history starts on.
+- Take an agent off the row with `ctrl+x` or `delete`; `ctrl+z` puts it back.
+  The shell stays.
+- Add your own with `ctrl+a`, or a click on the row's `+ add`: a name, a command
+  typed into the new tab's shell, and the agent it is like, which lends it a
+  logo, a colour and `ctrl+y`'s flags. A name alone is enough (`agp` runs
+  `agp`), and a command that names an agent is like that agent without being
+  told. The form says what Enter and `ctrl+y` will run before you save it.
+  `ctrl+e` changes the agent you are on, and on one of Herdr's own it is how
+  `claude` becomes `claude --model opus`.
+- The row is kept in `agents.json` in the state directory and written only
+  when it changes. `custom_agents` in `config.json` adds agents from a file,
+  and `skip_permission_flags` takes an added agent's name.
+- The line above the hints names the command when it is not the chip's name;
+  a folder remembers an added agent like any other and shows it on its row.
+- `--doctor` lists added agents with what they run, and says whether the row
+  was arranged, how many were added and which were taken off.
+- An added agent is started by typing its command once the new pane's shell is
+  in the foreground and its screen has settled. Herdr names only the agents it
+  starts itself, so these are not named after the folder.
+
 ## 0.2.2
 
 - `"agents": "auto"` finds agents the Herdr server's PATH does not reach. A
