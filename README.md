@@ -128,9 +128,9 @@ the plugin to a different key; nothing here depends on owning the original one.
 | click | first click selects, second creates; click an agent to pick it, `+ add` to add one |
 
 The popup has two fields, the folder and the agent, and `⇥` is how the arrows
-get from one to the other. The footer says so before you have pressed it, `⇥
-agents: pick, move, add`, for as long as that fits beside the other hints, and
-the row ends in `+ add`, or in a bare `+` when the agents leave it no room. On the agent row the bar that marks your folder in
+get from one to the other. The footer says so before you have pressed it: `⇥
+agents: pick, move, add`, or `⇥ agents: pick, edit` when the other hints leave
+less room, or just `⇥ agents`. And the row ends in `+ add`, or in a bare `+` when the agents leave it no room. On the agent row the bar that marks your folder in
 the list marks the row too, and the hints become the row's own:
 
 ```

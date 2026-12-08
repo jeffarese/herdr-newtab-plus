@@ -30,9 +30,9 @@ use crate::theme::Theme;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-/// What the footer says ⇥ is for, and what it says when that does not fit.
-pub const AGENTS_HINT: &str = "agents: pick, move, add";
-pub const AGENTS_HINT_SHORT: &str = "agents";
+/// What the footer says ⇥ is for: in full, then in fewer words, then as the
+/// bare name, whichever is the most that fits beside every other hint.
+pub const AGENTS_HINTS: [&str; 3] = ["agents: pick, move, add", "agents: pick, edit", "agents"];
 
 pub const ESC_TIMEOUT: f64 = 0.06;
 pub const STATUS_SECONDS: f64 = 2.5;
@@ -946,7 +946,7 @@ impl Picker {
             hints.push(pair("⇥", "complete"));
             hints.push(pair("⇧⇥", "agents"));
         } else {
-            hints.push(pair("⇥", AGENTS_HINT));
+            hints.push(pair("⇥", AGENTS_HINTS[0]));
             hints.push(pair("→", "complete"));
         }
         hints.push(pair("↑↓", "folder"));
@@ -1089,9 +1089,12 @@ impl Picker {
             // What ⇥ leads to is the one thing here that cannot be guessed, so
             // it is said in full while every hint still fits beside it.
             let mut hints = self.hints();
-            if !render::footer_holds(layout.inner_width, &hints, &counter, self.guide()) {
-                for hint in hints.iter_mut().filter(|hint| hint.1 == AGENTS_HINT) {
-                    hint.1 = AGENTS_HINT_SHORT.to_string();
+            if let Some(at) = hints.iter().position(|hint| hint.1 == AGENTS_HINTS[0]) {
+                for wording in AGENTS_HINTS {
+                    hints[at].1 = wording.to_string();
+                    if render::footer_holds(layout.inner_width, &hints, &counter, self.guide()) {
+                        break;
+                    }
                 }
             }
             lines.push(format!(

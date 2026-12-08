@@ -265,14 +265,31 @@ mod agent_chip {
     }
 
     #[test]
-    fn the_footer_says_what_tab_is_for_while_there_is_room() {
+    fn the_footer_says_what_tab_is_for_in_as_many_words_as_fit() {
         let mut app = app();
         let wide = plain(&app.frame(107, 20));
         assert!(wide.contains("\u{21e5} agents: pick, move, add"), "{}", wide);
         assert!(wide.contains("esc close") && wide.contains("? help")); // and costs no other hint
-        let narrow = plain(&app.frame(70, 20));
-        assert!(narrow.contains("\u{21e5} agents "), "{}", narrow);
-        assert!(!narrow.contains("pick, move"));
+                                                                        // Narrower, it says less, in order, and never drops a hint to say more.
+        let mut seen = Vec::new();
+        for width in (60..=107).rev() {
+            let text = plain(&app.frame(width, 20));
+            let form = if text.contains("agents: pick, move, add") {
+                0
+            } else if text.contains("agents: pick, edit") {
+                1
+            } else {
+                assert!(text.contains("\u{21e5} agents "), "{}", text);
+                2
+            };
+            if form < 2 {
+                assert!(text.contains("esc close") && text.contains("? help"), "{}: {}", width, text);
+            }
+            if seen.last() != Some(&form) {
+                seen.push(form);
+            }
+        }
+        assert_eq!(seen, vec![0, 1, 2]);
     }
 
     #[test]
