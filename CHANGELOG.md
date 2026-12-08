@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1
+
+- What the agent row can do is said before `⇥` is pressed. The footer's hint
+  was `⇥ agents`, one letter away from the `⇥ agent` it replaced, and the
+  `+ add` that ends the row was dropped whenever the agents filled it, which
+  is the row most worth arranging. So a popup opened on nine agents looked
+  exactly as it did before 0.3.0. The hint now reads `⇥ agents: pick, move,
+  add` while every other hint still fits beside it, and a full row closes up
+  its `+ add`, then keeps a bare `+`, before it gives the sign up.
+
 ## 0.3.0
 
 The agent row is a field of its own now, and the row is yours to arrange.
