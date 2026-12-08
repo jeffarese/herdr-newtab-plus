@@ -221,3 +221,69 @@ fn plugin_variables_do_not_leak_into_the_child() {
     // The socket is how the child reaches Herdr, so it has to survive.
     assert!(!PLUGIN_VARIABLES.contains(&"HERDR_SOCKET_PATH"));
 }
+
+// -- agents you add -----------------------------------------------------------
+
+#[test]
+fn an_added_agent_is_drawn_as_the_agent_it_is_like() {
+    assert_eq!(Agent::custom("agp", "agp", "claude").look(), "claude");
+    assert_eq!(Agent::custom("agp", "agp", "").look(), "agp");
+    assert_eq!(Agent::new("codex", "codex").look(), "codex");
+}
+
+#[test]
+fn an_added_agent_takes_the_flags_of_the_agent_it_is_like() {
+    let agp = Agent::custom("agp", "agp", "claude");
+    assert_eq!(agents::skip_flags_for(&agp, &[]), vec!["--dangerously-skip-permissions"]);
+    assert!(agents::skip_flags_for(&Agent::custom("agp", "agp", ""), &[]).is_empty());
+    assert!(agents::skip_flags_for(&Agent::new("", "shell"), &[]).is_empty());
+    assert_eq!(agents::skip_flags_for(&Agent::new("codex", "codex"), &[]).len(), 1);
+}
+
+#[test]
+fn config_can_teach_an_added_agent_a_flag_of_its_own() {
+    let agp = Agent::custom("agp", "agp", "claude");
+    assert_eq!(agents::skip_flags_for(&agp, &overrides("agp", &["--yolo"])), vec!["--yolo"]);
+    assert!(agents::skip_flags_for(&agp, &overrides("agp", &[])).is_empty());
+    // and what it teaches the agent it is like reaches it too
+    assert_eq!(agents::skip_flags_for(&agp, &overrides("claude", &["-y"])), vec!["-y"]);
+}
+
+#[test]
+fn an_argument_is_quoted_only_when_a_shell_would_split_it() {
+    assert_eq!(agents::shell_quote("--dangerously-skip-permissions"), "--dangerously-skip-permissions");
+    assert_eq!(agents::shell_quote("--model=opus-4.1"), "--model=opus-4.1");
+    assert_eq!(agents::shell_quote("two words"), "'two words'");
+    assert_eq!(agents::shell_quote("it's"), r"'it'\''s'");
+    assert_eq!(agents::shell_quote("$HOME"), "'$HOME'");
+    assert_eq!(agents::shell_quote(""), "''");
+}
+
+#[test]
+fn the_command_is_typed_as_written_and_the_extras_follow() {
+    assert_eq!(agents::command_line(" agp codex ", &[]), "agp codex");
+    let extra = vec!["--yolo".to_string(), "a b".to_string()];
+    assert_eq!(agents::command_line("claude -p 'hi there'", &extra), "claude -p 'hi there' --yolo 'a b'");
+}
+
+#[test]
+fn a_command_is_read_for_the_agent_it_starts() {
+    assert_eq!(agents::kind_of_command("claude --model opus"), "claude");
+    assert_eq!(agents::kind_of_command("agp codex --full-auto"), "codex");
+    assert_eq!(agents::kind_of_command("/opt/homebrew/bin/cursor-agent"), "cursor");
+    assert_eq!(agents::kind_of_command("agp"), "");
+    assert_eq!(agents::kind_of_command(""), "");
+}
+
+#[test]
+fn the_shell_is_found_wherever_the_row_has_it() {
+    let mut chips = index_chips();
+    let shell = chips.remove(0);
+    chips.push(shell);
+    let last = chips.len() - 1;
+    assert_eq!(agents::shell_index(&chips), last);
+    assert_eq!(initial_index(&chips, "last", None), last);
+    assert_eq!(initial_index(&chips, "none", Some("claude")), last);
+    assert_eq!(initial_index(&chips, "last", Some("gone")), last);
+    assert_eq!(initial_index(&chips, "last", Some("claude")), agents::index_of(&chips, Some("claude")));
+}

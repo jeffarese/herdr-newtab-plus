@@ -16,17 +16,49 @@ pub const NONE: &str = "";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Agent {
-    pub kind: String,  // what `agent start --kind` wants; "" for a plain shell
+    /// What the chip is known by: what `agent start --kind` wants for an agent
+    /// Herdr starts, the name of one you added, "" for a plain shell. It is
+    /// also what a folder remembers.
+    pub kind: String,
     pub label: String, // what the chip row shows
+    /// For an agent you added: the command typed into the new tab's shell.
+    /// None for the ones Herdr starts itself.
+    pub command: Option<String>,
+    /// The Herdr kind an added agent borrows its logo, colour and
+    /// skip-permission flags from; "" when it borrows nothing.
+    pub like: String,
 }
 
 impl Agent {
     pub fn new(kind: &str, label: &str) -> Agent {
-        Agent { kind: kind.to_string(), label: label.to_string() }
+        Agent { kind: kind.to_string(), label: label.to_string(), command: None, like: String::new() }
+    }
+
+    /// An agent Herdr does not start: `command` is run in the new tab's shell.
+    pub fn custom(name: &str, command: &str, like: &str) -> Agent {
+        Agent {
+            kind: name.to_string(),
+            label: name.to_string(),
+            command: Some(command.to_string()),
+            like: like.to_string(),
+        }
     }
 
     pub fn is_none(&self) -> bool {
         self.kind == NONE
+    }
+
+    pub fn is_custom(&self) -> bool {
+        self.command.is_some()
+    }
+
+    /// The kind the logo and colour tables are asked about.
+    pub fn look(&self) -> &str {
+        if self.like.is_empty() {
+            &self.kind
+        } else {
+            &self.like
+        }
     }
 }
 
@@ -96,8 +128,64 @@ pub fn skip_permission_flags(kind: &str, overrides: &[(String, Vec<String>)]) ->
         .unwrap_or_default()
 }
 
+#[cfg(test)]
 pub fn can_skip_permissions(kind: &str, overrides: &[(String, Vec<String>)]) -> bool {
     !skip_permission_flags(kind, overrides).is_empty()
+}
+
+/// The arguments that disable permission prompts for one chip.
+///
+/// An agent you added answers to its own name first, so the config can teach
+/// it a flag of its own, and otherwise passes on whatever the agent it is
+/// like takes: `agp`, which runs claude, takes claude's.
+pub fn skip_flags_for(agent: &Agent, overrides: &[(String, Vec<String>)]) -> Vec<String> {
+    if agent.is_none() {
+        return Vec::new();
+    }
+    if !agent.is_custom() {
+        return skip_permission_flags(&agent.kind, overrides);
+    }
+    if let Some((_, argv)) = overrides.iter().find(|(k, _)| *k == agent.kind) {
+        return argv.clone();
+    }
+    skip_permission_flags(&agent.like, overrides)
+}
+
+/// One argument as a POSIX shell reads it back: bare when it is plain,
+/// single-quoted otherwise.
+pub fn shell_quote(argument: &str) -> String {
+    let plain = !argument.is_empty()
+        && argument.chars().all(|c| {
+            c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/' | '=' | ':' | ',' | '+' | '@' | '%')
+        });
+    if plain {
+        return argument.to_string();
+    }
+    format!("'{}'", argument.replace('\'', "'\\''"))
+}
+
+/// What is typed into the new tab for an agent you added: its command, then
+/// any extra arguments.
+pub fn command_line(command: &str, extra: &[String]) -> String {
+    let mut line = command.trim().to_string();
+    for argument in extra {
+        line.push(' ');
+        line.push_str(&shell_quote(argument));
+    }
+    line
+}
+
+/// The kind a command most likely starts, read off its words: `claude
+/// --model opus` is claude, `agp codex` is codex. Empty when no word of it is
+/// an agent Herdr knows.
+pub fn kind_of_command(command: &str) -> &'static str {
+    for word in command.split_whitespace() {
+        let binary = word.rsplit('/').next().unwrap_or(word);
+        if let Some((kind, _)) = KNOWN.iter().find(|(_, binaries)| binaries.contains(&binary)) {
+            return kind;
+        }
+    }
+    ""
 }
 
 /// Where agent installers put their executables, under the home folder.
@@ -212,9 +300,30 @@ pub fn available(configured: &Agents) -> Vec<Agent> {
     chips
 }
 
+/// Where the plain shell sits. The row can be reordered, so it is looked
+/// for rather than assumed to lead.
+pub fn shell_index(chips: &[Agent]) -> usize {
+    chips.iter().position(|chip| chip.is_none()).unwrap_or(0)
+}
+
+/// What the machine and the config offer, before the row is arranged: the
+/// plain shell, the agents Herdr starts, then the config's own. One of those
+/// with the name of an agent Herdr starts stands in its place.
+pub fn offered(configured: &Agents, custom: &[crate::roster::Custom]) -> Vec<Agent> {
+    let mut chips = available(configured);
+    for custom in custom {
+        let agent = custom.agent();
+        match chips.iter_mut().find(|chip| chip.kind == agent.kind) {
+            Some(slot) => *slot = agent,
+            None => chips.push(agent),
+        }
+    }
+    chips
+}
+
 pub fn index_of(chips: &[Agent], kind: Option<&str>) -> usize {
-    let Some(kind) = kind.filter(|k| !k.is_empty()) else { return 0 };
-    chips.iter().position(|chip| chip.kind == kind).unwrap_or(0)
+    let Some(kind) = kind.filter(|k| !k.is_empty()) else { return shell_index(chips) };
+    chips.iter().position(|chip| chip.kind == kind).unwrap_or_else(|| shell_index(chips))
 }
 
 /// Which chip starts selected.
@@ -227,7 +336,7 @@ pub fn initial_index(chips: &[Agent], default_agent: &str, remembered: Option<&s
         return index_of(chips, remembered);
     }
     if matches!(default_agent, "none" | "" | "shell") {
-        return 0;
+        return shell_index(chips);
     }
     index_of(chips, Some(default_agent))
 }

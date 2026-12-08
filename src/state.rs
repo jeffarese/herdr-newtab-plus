@@ -170,7 +170,7 @@ impl Recents {
 /// Write beside the target, sync, then rename over it: a reader sees the old
 /// file or the new one, never half of one. The temporary file is private to
 /// its owner, as Python's NamedTemporaryFile made it, and so the state file is.
-fn write_atomically(path: &str, data: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_atomically(path: &str, data: &[u8]) -> std::io::Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
     let directory = pyos::dirname(path);
     if !directory.is_empty() {

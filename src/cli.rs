@@ -18,6 +18,7 @@ use crate::paths::{self, Row};
 use crate::pyjson::{self, Map, Value};
 use crate::pyos;
 use crate::render;
+use crate::roster::Roster;
 use crate::session::{agent_name, created_ids, focused_cwd, live_agent_names, SpaceMap, TAB};
 use crate::state::Recents;
 use crate::term::{self, Terminal};
@@ -50,6 +51,11 @@ fn state_dir() -> Option<String> {
 
 pub fn state_path() -> Option<String> {
     state_dir().map(|dir| pyos::join(&dir, "recent.json"))
+}
+
+/// Where the agent row is kept as it was arranged.
+pub fn roster_path() -> Option<String> {
+    state_dir().map(|dir| pyos::join(&dir, "agents.json"))
 }
 
 pub fn log_path() -> Option<String> {
@@ -149,7 +155,7 @@ fn skip_summary(chips: &[Agent], config: &Config) -> String {
     chips
         .iter()
         .filter_map(|chip| {
-            let flags = agents::skip_permission_flags(&chip.kind, &config.skip_permission_flags);
+            let flags = agents::skip_flags_for(chip, &config.skip_permission_flags);
             if flags.is_empty() {
                 None
             } else {
@@ -199,7 +205,9 @@ fn agents_summary(chips: &[Agent], config: &Config) -> String {
     chips
         .iter()
         .map(|chip| {
-            if auto && !chip.is_none() && !agents::on_path(&chip.kind) {
+            if let Some(command) = &chip.command {
+                format!("{} (runs {})", chip.label, command)
+            } else if auto && !chip.is_none() && !agents::on_path(&chip.kind) {
                 format!("{} (not on PATH)", chip.label)
             } else {
                 chip.label.clone()
@@ -209,9 +217,26 @@ fn agents_summary(chips: &[Agent], config: &Config) -> String {
         .join(", ")
 }
 
+/// Whether the row is the machine's own or one that was arranged.
+fn roster_summary(roster: &Roster) -> String {
+    let Some(path) = roster.path.as_deref() else { return "(no HERDR_PLUGIN_STATE_DIR)".to_string() };
+    if roster.order.is_empty() && roster.hidden.is_empty() && roster.custom.is_empty() {
+        return format!("as found (arranging it writes {})", path);
+    }
+    let mut parts = vec![format!("arranged in {}", path)];
+    if !roster.custom.is_empty() {
+        parts.push(format!("{} added", roster.custom.len()));
+    }
+    if !roster.hidden.is_empty() {
+        parts.push(format!("{} taken off ({})", roster.hidden.len(), roster.hidden.join(", ")));
+    }
+    parts.join(", ")
+}
+
 fn doctor(client: &mut HerdrClient, config: &Config) -> i32 {
     let recents = Recents::new(state_path());
-    let chips = agents::available(&config.agents);
+    let mut roster = Roster::new(roster_path());
+    let chips = roster.arrange(agents::offered(&config.agents, &config.custom_agents));
     let skip = skip_summary(&chips, config);
     let mut lines = vec![
         format!("herdr-newtab-plus {}", VERSION),
@@ -228,6 +253,7 @@ fn doctor(client: &mut HerdrClient, config: &Config) -> i32 {
         format!("roots            {}", config.roots.join(", ")),
         format!("zoxide           {}", if config.wants_zoxide(paths::zoxide_installed()) { "yes" } else { "no" }),
         format!("agents           {}", agents_summary(&chips, config)),
+        format!("agent row        {}", roster_summary(&roster)),
         format!("skip permissions {}", if skip.is_empty() { "(none of the above)".to_string() } else { skip }),
         format!("agent icons      {}", icons_summary(config)),
         format!("preview          {}", preview_summary(config)),
@@ -307,6 +333,10 @@ fn plugin_root(exe: &std::path::Path) -> Option<std::path::PathBuf> {
 }
 
 /// Hand the agent start to a detached child so the popup can close now.
+///
+/// An agent you added goes the same way with its command line in the
+/// request: the child types that into the pane instead of asking Herdr for
+/// a kind.
 pub fn spawn_agent(choice: &Choice, pane_id: &str, name: &str, extra: &[String]) {
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
@@ -316,6 +346,9 @@ pub fn spawn_agent(choice: &Choice, pane_id: &str, name: &str, extra: &[String])
     request.insert("kind", Value::str(choice.agent.kind.clone()));
     request.insert("pane", Value::str(pane_id));
     request.insert("args", Value::List(extra.iter().map(|a| Value::str(a.clone())).collect()));
+    if let Some(command) = &choice.agent.command {
+        request.insert("command", Value::str(agents::command_line(command, extra)));
+    }
     let payload = pyjson::dumps(&Value::Dict(request), false);
 
     let exe = std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("herdr-newtab-plus"));
@@ -381,6 +414,8 @@ struct StartRequest {
     kind: String,
     pane: String,
     extra: Vec<String>,
+    /// For an agent Herdr does not start: the line to type into the pane.
+    command: Option<String>,
 }
 
 fn parse_request(payload: &str) -> Result<StartRequest, String> {
@@ -399,7 +434,57 @@ fn parse_request(payload: &str) -> Result<StartRequest, String> {
         Some(Value::List(items)) => items.iter().map(pyjson::py_str).collect(),
         Some(_) => return Err("args must be a list".to_string()),
     };
-    Ok(StartRequest { name, kind, pane, extra })
+    let command = match map.get("command") {
+        None | Some(Value::Null) => None,
+        Some(Value::Str(command)) if !command.trim().is_empty() => Some(command.clone()),
+        Some(_) => return Err("command must be a non-empty string".to_string()),
+    };
+    Ok(StartRequest { name, kind, pane, extra, command })
+}
+
+// A command typed before the shell is reading still arrives -- the terminal
+// holds it -- but it is echoed into whatever the startup files were printing.
+// So the child waits for the shell to be in front and for the screen to stop
+// changing, which is a prompt, and only for so long: an agent late into a
+// slow shell beats no agent.
+pub const PROMPT_WAIT_SECONDS: f64 = 8.0;
+pub const PROMPT_POLL_SECONDS: f64 = 0.15;
+
+/// Wait until the pane looks like a shell at its prompt, or the time is up.
+fn await_prompt(client: &mut HerdrClient, pane: &str) {
+    let deadline = Instant::now() + Duration::from_secs_f64(PROMPT_WAIT_SECONDS);
+    let mut last: Option<String> = None;
+    while Instant::now() < deadline {
+        // Herdr too old to say, or the pane already gone: nothing to wait on.
+        let Ok(front) = client.shell_in_front(pane) else { return };
+        if front {
+            let Ok(screen) = client.screen(pane) else { return };
+            if !screen.trim().is_empty() && last.as_deref() == Some(screen.as_str()) {
+                return;
+            }
+            last = Some(screen);
+        } else {
+            last = None;
+        }
+        std::thread::sleep(Duration::from_secs_f64(PROMPT_POLL_SECONDS));
+    }
+}
+
+/// The detached child, for an agent that is a command: wait for the prompt,
+/// then type it.
+fn run_command(pane: &str, label: &str, command: &str) -> i32 {
+    let mut client = HerdrClient::new(None, None, 20.0);
+    await_prompt(&mut client, pane);
+    let deadline = Instant::now() + Duration::from_secs_f64(SHELL_WAIT_SECONDS);
+    let last = loop {
+        let Err(error) = client.run_in_pane(pane, command) else { return 0 };
+        if transient(&error.to_string()) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_secs_f64(SHELL_POLL_SECONDS));
+            continue;
+        }
+        break error;
+    };
+    fail(&format!("could not run {} in {}: {}", label, pane, last))
 }
 
 /// The detached child: wait for the shell, then start the agent.
@@ -412,7 +497,10 @@ fn start_agent(payload: &str) -> i32 {
         Ok(request) => request,
         Err(error) => return fail(&format!("bad --start-agent payload: {}", error)),
     };
-    let StartRequest { mut name, kind, pane, extra } = request;
+    let StartRequest { mut name, kind, pane, extra, command } = request;
+    if let Some(command) = command {
+        return run_command(&pane, &kind, &command);
+    }
 
     let mut client = HerdrClient::new(None, None, 90.0);
     let deadline = Instant::now() + Duration::from_secs_f64(SHELL_WAIT_SECONDS);
@@ -477,8 +565,9 @@ pub fn main(args: Vec<String>) -> i32 {
     let recents = Recents::new(state_path());
     // Which agents are installed is a walk of PATH that nothing before the
     // first frame needs, so it runs beside the snapshot request.
-    let wanted = config.agents.clone();
-    let chips = par::start(move || agents::available(&wanted));
+    let (wanted, custom) = (config.agents.clone(), config.custom_agents.clone());
+    let chips = par::start(move || agents::offered(&wanted, &custom));
+    let mut roster = Roster::new(roster_path());
     if config.agent_icons == "auto" {
         icons::prefetch(); // overlaps the snapshot request rather than following it
     }
@@ -524,11 +613,12 @@ pub fn main(args: Vec<String>) -> i32 {
     let mut theme = Theme::new(Some(&config.colors), Some(&selection_background), appearance);
     theme.agent_icons = icons::enabled(config.agent_icons);
 
-    let chips = chips.join();
+    let chips = roster.arrange(chips.join());
     let base = focused_cwd(&snapshot).filter(|b| !b.is_empty()).unwrap_or_else(paths::home);
     let mouse = config.mouse;
     let skip_flags = config.skip_permission_flags.clone();
     let mut picker = Picker::new(snapshot, leading.unwrap_or_default(), chips, config, recents, theme, base);
+    picker.roster = roster;
     if !early {
         if let Some(rest) = rest.take() {
             picker.set_catalog(rest());
@@ -550,9 +640,12 @@ pub fn main(args: Vec<String>) -> i32 {
         // Cancelling abandons the pick, not the preference: the create mode is
         // a setting, and a toggle that quietly reverted on escape would be one
         // you could never trust. A no-op when nothing was touched.
+        // The row is the same: arranging it is not undone by not opening a tab.
         picker.recents.save();
+        picker.roster.save();
         return 0;
     };
+    picker.roster.save();
 
     let pane_id = match create(&mut client, &choice) {
         Ok(pane_id) => pane_id,
@@ -563,11 +656,8 @@ pub fn main(args: Vec<String>) -> i32 {
         let mut taken: Vec<String> = live_agent_names(&picker.snapshot).into_iter().collect();
         taken.sort();
         let name = agent_name(&choice.folder, &choice.agent.kind, &taken);
-        let extra = if choice.skip_permissions {
-            agents::skip_permission_flags(&choice.agent.kind, &skip_flags)
-        } else {
-            Vec::new()
-        };
+        let extra =
+            if choice.skip_permissions { agents::skip_flags_for(&choice.agent, &skip_flags) } else { Vec::new() };
         spawn_agent(&choice, &pane_id, &name, &extra);
     }
 

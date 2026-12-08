@@ -956,11 +956,7 @@
     ],
     [
      "keys",
-     "\u0019"
-    ],
-    [
-     "keys",
-     "\t"
+     "\u001b[C"
     ],
     [
      "keys",
@@ -968,7 +964,15 @@
     ],
     [
      "keys",
-     "\u001b[Z"
+     "\u001b[C"
+    ],
+    [
+     "keys",
+     "\u0019"
+    ],
+    [
+     "keys",
+     "\u001b[D"
     ],
     [
      "keys",
@@ -990,23 +994,27 @@
     ],
     [
      "keys",
-     "\t"
+     "\u001b[C"
     ],
     [
      "keys",
-     "\t"
+     "\u001b[C"
     ],
     [
      "keys",
-     "\u001b[Z"
+     "\u001b[C"
     ],
     [
      "keys",
-     "\u001b[Z"
+     "\u001b[D"
     ],
     [
      "keys",
-     "\u001b[Z"
+     "\u001b[D"
+    ],
+    [
+     "keys",
+     "\u001b[D"
     ],
     [
      "keys",
@@ -1325,6 +1333,10 @@
     ],
     [
      "keys",
+     "\u001b[C"
+    ],
+    [
+     "keys",
      "\r"
     ]
    ]
@@ -1344,7 +1356,11 @@
     ],
     [
      "keys",
-     "\t"
+     "\u001b[C"
+    ],
+    [
+     "keys",
+     "\u001b[C"
     ],
     [
      "keys",
@@ -1542,6 +1558,10 @@
     [
      "keys",
      "\t"
+    ],
+    [
+     "keys",
+     "\u001b[C"
     ],
     [
      "keys",
@@ -1800,6 +1820,10 @@
     ],
     [
      "keys",
+     "\u001b[C"
+    ],
+    [
+     "keys",
      "\u001b"
     ]
    ]
@@ -1959,6 +1983,10 @@
     ],
     [
      "keys",
+     "\u001b[C"
+    ],
+    [
+     "keys",
      "\u0019"
     ],
     [
@@ -2041,6 +2069,10 @@
     ],
     [
      "keys",
+     "\u001b[C"
+    ],
+    [
+     "keys",
      "\u001b"
     ]
    ]
@@ -2087,6 +2119,10 @@
     [
      "keys",
      "\t"
+    ],
+    [
+     "keys",
+     "\u001b[C"
     ],
     [
      "keys",
@@ -2208,11 +2244,7 @@
     ],
     [
      "keys",
-     "\u0019"
-    ],
-    [
-     "keys",
-     "\t"
+     "\u001b[C"
     ],
     [
      "keys",
@@ -2220,7 +2252,15 @@
     ],
     [
      "keys",
-     "\t"
+     "\u001b[C"
+    ],
+    [
+     "keys",
+     "\u0019"
+    ],
+    [
+     "keys",
+     "\u001b[C"
     ],
     [
      "keys",
@@ -2746,51 +2786,55 @@
     ],
     [
      "keys",
-     "\t"
+     "\u001b[C"
     ],
     [
      "keys",
-     "\t"
+     "\u001b[C"
     ],
     [
      "keys",
-     "\t"
+     "\u001b[C"
     ],
     [
      "keys",
-     "\t"
+     "\u001b[C"
     ],
     [
      "keys",
-     "\t"
+     "\u001b[C"
     ],
     [
      "keys",
-     "\t"
+     "\u001b[C"
     ],
     [
      "keys",
-     "\t"
+     "\u001b[C"
     ],
     [
      "keys",
-     "\t"
+     "\u001b[C"
     ],
     [
      "keys",
-     "\t"
+     "\u001b[C"
     ],
     [
      "keys",
-     "\t"
+     "\u001b[C"
     ],
     [
      "keys",
-     "\t"
+     "\u001b[C"
     ],
     [
      "keys",
-     "\t"
+     "\u001b[C"
+    ],
+    [
+     "keys",
+     "\u001b[C"
     ],
     [
      "keys",
@@ -2798,7 +2842,7 @@
     ],
     [
      "keys",
-     "\u001b[Z"
+     "\u001b[D"
     ],
     [
      "keys",
@@ -2843,11 +2887,15 @@
     ],
     [
      "keys",
-     "\t"
+     "\u001b[C"
     ],
     [
      "keys",
-     "\t"
+     "\u001b[C"
+    ],
+    [
+     "keys",
+     "\u001b[C"
     ],
     [
      "keys",
@@ -2863,6 +2911,10 @@
     [
      "keys",
      "\t"
+    ],
+    [
+     "keys",
+     "\u001b[C"
     ],
     [
      "keys",
@@ -3440,6 +3492,822 @@
      }
     }
    }
+  },
+  {
+   "name": "pick-agent-row",
+   "kind": "picker",
+   "steps": [
+    [
+     "keys",
+     "\t"
+    ],
+    [
+     "keys",
+     "\u001b[C"
+    ],
+    [
+     "keys",
+     "\u001b[1;2C"
+    ],
+    [
+     "keys",
+     "\u001b[1;2D"
+    ],
+    [
+     "keys",
+     "\u001b[1;2D"
+    ],
+    [
+     "keys",
+     "\u001b[F"
+    ],
+    [
+     "keys",
+     "\u001b[H"
+    ],
+    [
+     "keys",
+     "\u001b[B"
+    ],
+    [
+     "type",
+     "at"
+    ],
+    [
+     "keys",
+     "\u001b[Z"
+    ],
+    [
+     "keys",
+     "\u007f"
+    ],
+    [
+     "keys",
+     "\u001b"
+    ]
+   ]
+  },
+  {
+   "name": "pick-agent-remove",
+   "kind": "picker",
+   "steps": [
+    [
+     "keys",
+     "\t"
+    ],
+    [
+     "keys",
+     "\u0018"
+    ],
+    [
+     "keys",
+     "\u001b[C"
+    ],
+    [
+     "keys",
+     "\u0018"
+    ],
+    [
+     "keys",
+     "\u001a"
+    ],
+    [
+     "keys",
+     "\u001a"
+    ],
+    [
+     "keys",
+     "\u001b[C"
+    ],
+    [
+     "keys",
+     "\u001b[3~"
+    ],
+    [
+     "keys",
+     "\u001b"
+    ]
+   ]
+  },
+  {
+   "name": "pick-agent-add",
+   "kind": "picker",
+   "steps": [
+    [
+     "keys",
+     "\t"
+    ],
+    [
+     "keys",
+     "\u0001"
+    ],
+    [
+     "keys",
+     "\r"
+    ],
+    [
+     "type",
+     "agp"
+    ],
+    [
+     "keys",
+     "\t"
+    ],
+    [
+     "keys",
+     "\t"
+    ],
+    [
+     "keys",
+     "\u001b[C"
+    ],
+    [
+     "type",
+     "c"
+    ],
+    [
+     "keys",
+     "\u001b[D"
+    ],
+    [
+     "keys",
+     "\r"
+    ],
+    [
+     "keys",
+     "\u0019"
+    ],
+    [
+     "keys",
+     "\u0001"
+    ],
+    [
+     "type",
+     "opus"
+    ],
+    [
+     "keys",
+     "\u001b[B"
+    ],
+    [
+     "type",
+     "claude --model opus"
+    ],
+    [
+     "keys",
+     "\r"
+    ],
+    [
+     "keys",
+     "\u0001"
+    ],
+    [
+     "type",
+     "agp"
+    ],
+    [
+     "keys",
+     "\r"
+    ],
+    [
+     "keys",
+     "\u001b"
+    ],
+    [
+     "keys",
+     "\u0001"
+    ],
+    [
+     "keys",
+     "\u001b"
+    ],
+    [
+     "keys",
+     "\u001b"
+    ]
+   ]
+  },
+  {
+   "name": "pick-agent-edit",
+   "kind": "picker",
+   "files": {
+    "recent.json": {
+     "version": 1,
+     "entries": [
+      {
+       "path": "{root}/meridian",
+       "agent": "codex",
+       "ts": 1700000300
+      },
+      {
+       "path": "{root}/beacon",
+       "agent": "",
+       "ts": 1700000200
+      },
+      {
+       "path": "{root}/atlas",
+       "agent": "claude",
+       "ts": 1700000100
+      },
+      {
+       "path": "{root}/gone-now",
+       "agent": "claude",
+       "ts": 1700000000
+      }
+     ]
+    },
+    "agents.json": {
+     "version": 1,
+     "order": [
+      "claude",
+      "agp",
+      "",
+      "codex"
+     ],
+     "hidden": [
+      "codex"
+     ],
+     "custom": [
+      {
+       "name": "agp",
+       "command": "agp",
+       "like": "claude"
+      }
+     ]
+    }
+   },
+   "steps": [
+    [
+     "keys",
+     "\t"
+    ],
+    [
+     "keys",
+     "\u0005"
+    ],
+    [
+     "keys",
+     "\t"
+    ],
+    [
+     "type",
+     " codex"
+    ],
+    [
+     "keys",
+     "\t"
+    ],
+    [
+     "keys",
+     "\r"
+    ],
+    [
+     "keys",
+     "\u001b[D"
+    ],
+    [
+     "keys",
+     "\u0005"
+    ],
+    [
+     "type",
+     " --model opus"
+    ],
+    [
+     "keys",
+     "\r"
+    ],
+    [
+     "keys",
+     "\u0001"
+    ],
+    [
+     "type",
+     "codex"
+    ],
+    [
+     "keys",
+     "\r"
+    ],
+    [
+     "keys",
+     "\u001b"
+    ]
+   ]
+  },
+  {
+   "name": "pick-agent-mouse",
+   "kind": "picker",
+   "files": {
+    "agents.json": {
+     "version": 1,
+     "order": [
+      "claude",
+      "agp",
+      "",
+      "codex"
+     ],
+     "hidden": [
+      "codex"
+     ],
+     "custom": [
+      {
+       "name": "agp",
+       "command": "agp",
+       "like": "claude"
+      }
+     ]
+    }
+   },
+   "steps": [
+    [
+     "keys",
+     "\u001b[<0;22;25M\u001b[<0;22;25m"
+    ],
+    [
+     "keys",
+     "\u001b[<0;40;25M\u001b[<0;40;25m"
+    ],
+    [
+     "keys",
+     "\u001b[<0;10;5M\u001b[<0;10;5m"
+    ],
+    [
+     "keys",
+     "\u001b"
+    ],
+    [
+     "keys",
+     "\u001b[<0;10;5M\u001b[<0;10;5m"
+    ],
+    [
+     "keys",
+     "\u001b"
+    ]
+   ]
+  },
+  {
+   "name": "pick-agent-row-narrow",
+   "kind": "picker",
+   "size": [
+    50,
+    12
+   ],
+   "files": {
+    "agents.json": {
+     "version": 1,
+     "order": [
+      "claude",
+      "agp",
+      "",
+      "codex"
+     ],
+     "hidden": [
+      "codex"
+     ],
+     "custom": [
+      {
+       "name": "agp",
+       "command": "agp",
+       "like": "claude"
+      }
+     ]
+    }
+   },
+   "steps": [
+    [
+     "keys",
+     "\t"
+    ],
+    [
+     "keys",
+     "\u0001"
+    ],
+    [
+     "type",
+     "a-long-name-for-it"
+    ],
+    [
+     "keys",
+     "\u001b"
+    ],
+    [
+     "keys",
+     "\u001b"
+    ]
+   ]
+  },
+  {
+   "name": "pick-agent-row-broken",
+   "kind": "picker",
+   "files": {
+    "agents.json": "{\"order\": [\"codex\""
+   },
+   "steps": [
+    [
+     "keys",
+     "\t"
+    ],
+    [
+     "keys",
+     "\u001b[1;2C"
+    ],
+    [
+     "keys",
+     "\u001b"
+    ]
+   ]
+  },
+  {
+   "name": "pick-create-custom",
+   "kind": "picker",
+   "files": {
+    "agents.json": {
+     "version": 1,
+     "order": [
+      "claude",
+      "agp",
+      "",
+      "codex"
+     ],
+     "hidden": [
+      "codex"
+     ],
+     "custom": [
+      {
+       "name": "agp",
+       "command": "agp",
+       "like": "claude"
+      }
+     ]
+    }
+   },
+   "expect_command": true,
+   "answers": {
+    "pane.process_info": {
+     "reply": {
+      "result": {
+       "process_info": {
+        "shell_pid": 10,
+        "foreground_process_group_id": 10
+       }
+      }
+     }
+    },
+    "pane.read": {
+     "reply": {
+      "result": {
+       "read": {
+        "text": "~/work/quartz % "
+       }
+      }
+     }
+    }
+   },
+   "steps": [
+    [
+     "type",
+     "quartz"
+    ],
+    [
+     "keys",
+     "\t"
+    ],
+    [
+     "keys",
+     "\u001b[D"
+    ],
+    [
+     "keys",
+     "\r"
+    ]
+   ]
+  },
+  {
+   "name": "pick-create-custom-skip",
+   "kind": "picker",
+   "files": {
+    "agents.json": {
+     "version": 1,
+     "order": [
+      "claude",
+      "agp",
+      "",
+      "codex"
+     ],
+     "hidden": [
+      "codex"
+     ],
+     "custom": [
+      {
+       "name": "agp",
+       "command": "agp",
+       "like": "claude"
+      }
+     ]
+    }
+   },
+   "expect_command": true,
+   "answers": {
+    "pane.process_info": {
+     "reply": {
+      "result": {
+       "process_info": {
+        "shell_pid": 10,
+        "foreground_process_group_id": 10
+       }
+      }
+     }
+    },
+    "pane.read": {
+     "reply": {
+      "result": {
+       "read": {
+        "text": "~/work/quartz % "
+       }
+      }
+     }
+    }
+   },
+   "steps": [
+    [
+     "type",
+     "quartz"
+    ],
+    [
+     "keys",
+     "\t"
+    ],
+    [
+     "keys",
+     "\u001b[D"
+    ],
+    [
+     "keys",
+     "\u0019"
+    ],
+    [
+     "keys",
+     "\r"
+    ]
+   ]
+  },
+  {
+   "name": "pick-create-custom-remembered",
+   "kind": "picker",
+   "files": {
+    "agents.json": {
+     "version": 1,
+     "order": [
+      "claude",
+      "agp",
+      "",
+      "codex"
+     ],
+     "hidden": [
+      "codex"
+     ],
+     "custom": [
+      {
+       "name": "agp",
+       "command": "agp",
+       "like": "claude"
+      }
+     ]
+    },
+    "recent.json": {
+     "version": 1,
+     "entries": [
+      {
+       "path": "{root}/quartz",
+       "agent": "agp",
+       "ts": 1700000300
+      }
+     ]
+    }
+   },
+   "expect_command": true,
+   "answers": {
+    "pane.process_info": {
+     "reply": {
+      "result": {
+       "process_info": {
+        "shell_pid": 10,
+        "foreground_process_group_id": 10
+       }
+      }
+     }
+    },
+    "pane.read": {
+     "reply": {
+      "result": {
+       "read": {
+        "text": "~/work/quartz % "
+       }
+      }
+     }
+    }
+   },
+   "steps": [
+    [
+     "type",
+     "quartz"
+    ],
+    [
+     "keys",
+     "\r"
+    ]
+   ]
+  },
+  {
+   "name": "pick-config-custom",
+   "kind": "picker",
+   "config": {
+    "roots": [
+     "~/work"
+    ],
+    "agents": [
+     "codex"
+    ],
+    "custom_agents": [
+     {
+      "name": "agp",
+      "command": "agp codex",
+      "like": "codex"
+     },
+     {
+      "name": "junk"
+     },
+     {
+      "name": "review",
+      "command": "claude -p 'review this'"
+     }
+    ],
+    "skip_permission_flags": {
+     "review": [
+      "--yolo",
+      "it's"
+     ]
+    }
+   },
+   "expect_command": true,
+   "answers": {
+    "pane.process_info": {
+     "reply": {
+      "result": {
+       "process_info": {
+        "shell_pid": 10,
+        "foreground_process_group_id": 10
+       }
+      }
+     }
+    },
+    "pane.read": {
+     "reply": {
+      "result": {
+       "read": {
+        "text": "~/work/quartz % "
+       }
+      }
+     }
+    }
+   },
+   "steps": [
+    [
+     "keys",
+     "\t"
+    ],
+    [
+     "keys",
+     "\u001b[C"
+    ],
+    [
+     "keys",
+     "\u001b[C"
+    ],
+    [
+     "keys",
+     "\u001b[C"
+    ],
+    [
+     "keys",
+     "\u0019"
+    ],
+    [
+     "type",
+     "quartz"
+    ],
+    [
+     "keys",
+     "\r"
+    ]
+   ]
+  },
+  {
+   "name": "cli-doctor-row",
+   "kind": "cli",
+   "args": [
+    "--doctor"
+   ],
+   "files": {
+    "agents.json": {
+     "version": 1,
+     "order": [
+      "claude",
+      "agp",
+      "",
+      "codex"
+     ],
+     "hidden": [
+      "codex"
+     ],
+     "custom": [
+      {
+       "name": "agp",
+       "command": "agp",
+       "like": "claude"
+      }
+     ]
+    }
+   },
+   "mask": [
+    "python ",
+    "runtime ",
+    "herdr-newtab-plus "
+   ]
+  },
+  {
+   "name": "cli-start-agent-command",
+   "kind": "cli",
+   "args": [
+    "--start-agent",
+    "{\"name\": \"quartz\", \"kind\": \"agp\", \"pane\": \"w1:p1\", \"args\": [], \"command\": \"agp --x\"}"
+   ],
+   "answers": {
+    "pane.process_info": {
+     "reply": {
+      "result": {
+       "process_info": {
+        "shell_pid": 10,
+        "foreground_process_group_id": 10
+       }
+      }
+     }
+    },
+    "pane.read": {
+     "reply": {
+      "result": {
+       "read": {
+        "text": "~/work/quartz % "
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "cli-start-agent-command-fails",
+   "kind": "cli",
+   "args": [
+    "--start-agent",
+    "{\"name\": \"quartz\", \"kind\": \"agp\", \"pane\": \"w1:p1\", \"command\": \"agp\"}"
+   ],
+   "answers": {
+    "pane.process_info": {
+     "reply": {
+      "result": {
+       "process_info": {
+        "shell_pid": 10,
+        "foreground_process_group_id": 10
+       }
+      }
+     }
+    },
+    "pane.read": {
+     "reply": {
+      "result": {
+       "read": {
+        "text": "~/work/quartz % "
+       }
+      }
+     }
+    },
+    "pane.send_input": {
+     "reply": {
+      "error": {
+       "message": "pane gone"
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "cli-start-agent-command-bad",
+   "kind": "cli",
+   "args": [
+    "--start-agent",
+    "{\"name\": \"quartz\", \"kind\": \"agp\", \"pane\": \"w1:p1\", \"command\": 7}"
+   ]
   }
  ]
 }

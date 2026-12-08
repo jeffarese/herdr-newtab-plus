@@ -24,6 +24,10 @@ a tab in it; any other folder gets a space of its own.
   other agent Herdr can start that is installed. Each folder remembers the one
   you last opened it with. `^Y` starts it with its permission prompts off, for
   this tab only.
+- **an agent row that is yours** — `⇥` puts the arrows on it: `←` `→` pick the
+  agent, `⇧←` `⇧→` move it along the row, `^X` takes it off, and `^A` adds one
+  Herdr does not start itself: a wrapper like `agp`, an alias, or `claude
+  --model opus` under a name of its own. The row stays the way you leave it.
 - **logos and live status** — every agent in its vendor's colour, with its
   logo when the Herdr Agent Icons Max font is installed, and Herdr's own status
   glyphs: `◉` needs you, `◐` working, `●` done, `✓` idle.
@@ -50,10 +54,10 @@ do spelled out above the hints:
    notes             ~/workspace                                                                       git
    webhook-relay     ~/workspace                                                                       git
  ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-   agent  shell   claude   codex   opencode   pi
+   agent  shell   claude   agp   codex   opencode   pi    + add
    → new tab in Atlas  ·  claude                                                      smart   tab   space
      smart — a tab when that folder already has a space open, a new space when it does not
-   ⇥ agent   → complete   ↑↓ folder   ^T smart   ^Y skip perms   ⏎ create   esc close          ? help  1/8
+   ⇥ agents   → complete   ↑↓ folder   ^T smart   ^Y skip perms   ⏎ create   esc close         ? help  1/8
 ```
 
 That is the plain-text view, with the folder preview hidden. In a terminal the
@@ -108,8 +112,8 @@ the plugin to a different key; nothing here depends on owning the original one.
 | key | what it does |
 | --- | --- |
 | type | filters folders; a `/`, `~` or `.` switches to completing real paths |
-| `⇥` | accepts the completion while one is showing, otherwise moves the agent |
-| `⇧⇥` | always moves the agent |
+| `⇥` | accepts the completion while one is showing, otherwise puts the arrows on the agent row |
+| `⇧⇥` | always the agent row |
 | `→` | fills the input with the highlighted folder, ready to go a level deeper |
 | `↑` `↓` | move through the folders |
 | `⏎` | create |
@@ -121,7 +125,34 @@ the plugin to a different key; nothing here depends on owning the original one.
 | `ctrl+o` | show or hide the folder preview |
 | `ctrl+y` | start the agent with its permission prompts off |
 | `?` `F1` | the help panel: `?` while the input is empty, `F1` always |
-| click | first click selects, second creates; click an agent to pick it |
+| click | first click selects, second creates; click an agent to pick it, `+ add` to add one |
+
+The popup has two fields, the folder and the agent, and `⇥` is how the arrows
+get from one to the other. On the agent row the bar that marks your folder in
+the list marks the row too, and the hints become the row's own:
+
+```
+ ▌ agent  shell   claude   agp   codex   opencode   pi    + add
+   → new tab in Atlas  ·  agp                                                         smart   tab   space
+     smart — a tab when that folder already has a space open, a new space when it does not
+   ←→ agent   ⇧←→ move   ^A add   ^E edit   ^X remove   ^Y skip perms   ⇥ back   ⏎ create      ? help  1/8
+```
+
+| key, on the agent row | what it does |
+| --- | --- |
+| `←` `→` | pick the agent; `home` and `end` go to the ends of the row |
+| `↑` `↓` | still move through the folders, so both choices are under one hand |
+| `⇧←` `⇧→` | carry the agent along the row (`alt` or `ctrl` with the arrow do the same) |
+| `ctrl+a` | add an agent |
+| `ctrl+e` | change the one you are on |
+| `ctrl+x` `delete` | take it off the row; `ctrl+z` puts it back |
+| `⇥` | back to the folder |
+| `⏎` `esc` | create, or close, as everywhere |
+
+Typing is always about the folder. A letter, a backspace or `ctrl+u` on the
+agent row goes back to the folder and does there what it always does, so the
+row is somewhere the arrows can be and never a mode that swallows what you
+type.
 
 The line above the hints always says what Enter is about to do. `?` gives the
 whole popup over to what everything on screen does, and marks the create mode
@@ -132,30 +163,30 @@ you are on:
  ─────────────────────────────────────────────────────────────────────────────────────────────────────────
    Type a folder, pick an agent, press ⏎. The line above the hints says what ⏎ is about to do.
 
-   ^T         where ⏎ lands. Three positions, and it stays on the one you leave it on — popup to popup,
-              and across restarts. You are on the marked one.
+   ^T         where ⏎ lands, kept across popups and restarts. You are on the marked one.
               ▌ smart  a tab in the space that folder already has, a new space when it has none — and it
                        "has a space" when some pane in one is standing in it, symlinks followed.
                 tab    always a tab: in that folder's own space when it has one, otherwise in the space
                        you are looking at now.
                 space  always a new space, even when the folder already has one.
 
-   ^Y         starts that agent with its permission prompts off, for this tab only — never remembered,
-              unlike the agent. claude and codex have checked flags; anything else refuses rather than
-              guess until skip_permission_flags in config.json teaches it one.
+   ^Y         starts that agent with its permission prompts off, for this tab only. claude and codex have
+              checked flags, one you add takes those of the agent it is like, anything else refuses.
 
    the list   before you type: folders picked recently, then ones that already have a space — badged with
               its name, and ◉ ◐ ● ✓ when an agent is in it — then zoxide's list, then the children of
               your roots. Type a / ~ or . and it completes real directories instead.
 
-   the agent  a shell, or any agent Herdr can start that is installed here. Each folder remembers the one
-              you last opened it with and shows it on its row; the new one is named after the folder.
+   the agent  a shell, any agent Herdr starts that is installed here, and the ones you add: a name and a
+              command typed into the new tab. A folder remembers its last; the row keeps your order.
  ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-   ⇥     complete, or move the agent             ^W    back one path segment
-   →     fill in the highlighted folder          ^U    clear the input
-   ↑↓    move the folders                        ^R    rescan the filesystem
-   ⇧⇥    move the agents                         click select, click again to create
-   ⏎     create it                               esc   give up and close the popup
+   the folder                                    the agent row, once ⇥ has put the arrows on it
+   ⇥     complete, or go to the agent row        ←→    pick the agent
+   →     fill in the highlighted folder          ⇧←→   move it along the row
+   ↑↓    move the folders, from either field     ^A    add one: a name, and a command to run
+   ^W ^U back one path segment, clear            ^E    change it
+   ^R ^O rescan, show or hide the preview        ^X ^Z take it off the row, put it back
+   ⏎ esc create it, or close the popup           click select; again on a folder creates
 ```
 
 A folder can have a `?` in its name, so `?` only opens the panel while the
@@ -211,6 +242,68 @@ the last frame; the agent starts in the background, so the popup closes the
 moment the tab exists rather than waiting for the agent to boot. It is named
 after the folder, so `herdr agent focus my-project` works afterwards.
 
+### Your own agents, and your own order
+
+The row starts as what the machine offers, and from then on it is yours. With
+the arrows on it (`⇥`), `⇧←` and `⇧→` carry an agent along it, so the one you
+reach for most can lead; `ctrl+x` takes one you never use off it, and `ctrl+z`
+puts it straight back. The first chip is the one a folder with no history
+starts on, so moving `claude` in front of `shell` is also how you make it the
+default.
+
+`ctrl+a` adds an agent Herdr does not start itself. The form takes the whole
+popup, and a name is all it needs:
+
+```
+  add an agent                                                                      ⏎  save   esc  cancel
+ ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+   name       opus
+              what the chip says, and what a folder remembers it by
+
+ ▌ command    claude --model opus
+              typed into the new tab's shell. Left empty, it is the name
+
+   like       claude
+              the agent that command starts: it lends its logo, its colour and what ^Y passes
+
+ ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+   chip       opus
+   ⏎ runs     claude --model opus
+   ^Y runs    claude --model opus --dangerously-skip-permissions
+```
+
+- **name** — what the chip says. Left alone, it is also the command: adding
+  `agp` is `ctrl+a`, `agp`, Enter.
+- **command** — what is typed into the new tab's shell, so anything your shell
+  can run is an agent: a wrapper, an alias, a function, an agent with arguments.
+- **like** — the agent that command ends up starting. It lends the chip its
+  logo and colour, and tells `ctrl+y` which flag turns the prompts off. It is
+  read off the command when the command names an agent (`claude --model opus`
+  is like claude); for a wrapper that does not, such as `agp`, pick it with
+  `←` `→` or the agent's first letter.
+
+Under the fields the form says what the chip will be and exactly what Enter
+and `ctrl+y` will run, so it is checked by reading it rather than by opening a
+tab. `ctrl+e` opens the same form on the agent you are on. On one of Herdr's
+own it starts with the cursor after the command, which is where arguments go:
+that is how `claude` becomes `claude --model opus` without a second chip.
+
+An agent you take off the row is not uninstalled, only hidden; the form lists
+what is off the row, and naming one there brings it back. The same goes for an
+agent Herdr knows but the picker did not find: add it by its name, with no
+command, and Herdr starts it as one of its own.
+
+An added agent is a command typed into a shell, so the picker waits for the new
+tab's prompt before typing it, and Herdr recognises what starts there the way
+it recognises anything you start by hand. What it does not get is the name
+after the folder: Herdr only names the agents it starts itself.
+
+All of this is kept in `agents.json` in the plugin's state directory, next to
+the recent folders, and written only when you change the row. If you would
+rather keep added agents in a file you edit, `custom_agents` in the config
+takes the same three fields.
+
 ### Starting without permission prompts
 
 `ctrl+y` arms the selected agent to start with its approval prompts off: what
@@ -219,10 +312,10 @@ the line above the hints reads `codex (skip permissions)`, and both turn
 yellow:
 
 ```
-   agent  shell   claude   codex!   opencode   pi
+   agent  shell   claude   codex!   opencode   pi    + add
    → new tab in Atlas  ·  codex (skip permissions)                                    smart   tab   space
      smart — a tab when that folder already has a space open, a new space when it does not
-   ⇥ agent   → complete   ↑↓ folder   ^T smart   ^Y prompts off   ⏎ create   esc close         ? help  1/8
+   ⇥ agents   → complete   ↑↓ folder   ^T smart   ^Y prompts off   ⏎ create   esc close        ? help  1/8
 ```
 
 Every CLI spells this differently, so the flags are a table of what has been
@@ -235,9 +328,11 @@ checked rather than a guess:
 
 On any other agent `ctrl+y` refuses and says so. Teach it one with
 `skip_permission_flags` in the config; the arguments are passed to the agent
-through `herdr agent start ... -- <args>`, untouched. Unlike the agent, this is
-never remembered per folder: it is a decision about the tab you are opening
-now.
+through `herdr agent start ... -- <args>`, untouched. An agent you added takes
+the flags of the agent it is [like](#your-own-agents-and-your-own-order),
+appended to its command, or its own entry in `skip_permission_flags` when you
+give it one under its name. Unlike the agent, this is never remembered per
+folder: it is a decision about the tab you are opening now.
 
 ### The preview
 
@@ -282,6 +377,7 @@ Optional, at `$(herdr plugin config-dir herdr-newtab-plus)/config.json`:
   "roots": ["~/workspace", "~/code"],
   "create": "smart",
   "agents": "auto",
+  "custom_agents": [{ "name": "agp", "command": "agp", "like": "claude" }],
   "default_agent": "last",
   "skip_permission_flags": { "gemini": ["--yolo"] },
   "zoxide": "auto",
@@ -299,8 +395,9 @@ Optional, at `$(herdr plugin config-dir herdr-newtab-plus)/config.json`:
 | `roots` | `~/workspace`, `~/projects`, `~/src`, `~/code`, `~/dev`, `~/repos` | scanned one level deep; missing ones are skipped |
 | `create` | `"smart"` | where Enter lands before `ctrl+t` has ever been pressed: `"smart"`, `"tab"` or `"space"`. The remembered position wins once there is one |
 | `agents` | `"auto"` | detect what is installed, on PATH or in the usual install folders under your home (`~/.local/bin`, `~/.npm-global/bin`, `~/.bun/bin`, nvm's, ...), or an explicit list like `["claude", "codex"]` |
+| `custom_agents` | `[]` | agents Herdr does not start itself, each `{"name", "command", "like"}`: the command is typed into the new tab's shell, and `like` names the agent whose logo, colour and `ctrl+y` flags it takes. What `ctrl+a` adds in the picker is kept in the state directory instead; this is for a list you would rather edit |
 | `default_agent` | `"last"` | `"last"` reuses the folder's remembered agent; `"none"` always starts a shell; or name a kind |
-| `skip_permission_flags` | `{}` | what `ctrl+y` passes per agent kind, merged over the built-in table. `[]` disables the key for that kind |
+| `skip_permission_flags` | `{}` | what `ctrl+y` passes per agent kind, or per added agent's name, merged over the built-in table. `[]` disables the key for that one |
 | `zoxide` | `"auto"` | on when zoxide is installed |
 | `hidden` | `false` | offer dot-directories while completing |
 | `mouse` | `true` | click and scroll |
@@ -385,7 +482,11 @@ frame is drawn without waiting for it, and the list is finished before a key is
 read. When you press Enter it creates the tab or space before the popup closes.
 The agent, which Herdr waits on until it is ready for input, is handed to a
 detached child that waits out the new shell's startup files before starting it;
-failures land in `agent-start.log` in the plugin's state directory. Symlinks
+failures land in `agent-start.log` in the plugin's state directory. An agent
+you added is not one Herdr can start, so the same child types its command into
+the new pane instead (`pane.send_input`, the text and Enter together), once the
+shell is in the pane's foreground and the screen has stopped changing, which
+is a prompt, or after eight seconds without one. Symlinks
 are followed when comparing folders, since a shell reports its working
 directory resolved, but the folder handed to Herdr is the one you picked.
 
@@ -408,8 +509,8 @@ The picker started as a Python script, and the tests hold the Rust port to what
 that release did. `tests/parity.rs` drives the binary on a pseudo-terminal
 against a fake Herdr, in a synthetic home with fake agents and a fake zoxide,
 and compares every screen, every Herdr request and every state file with
-transcripts recorded from the Python release (`tests/parity/golden.json`) in
-109 scenarios. None of it needs a Herdr server. When a UI change is intended,
+transcripts recorded from the Python release (`tests/parity/golden.json`), and
+since blessed for each intended change, in 124 scenarios. None of it needs a Herdr server. When a UI change is intended,
 bless the golden and review its diff.
 
 `cargo test` also holds the per-frame costs above (`src/tests/bench.rs`). The

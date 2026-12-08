@@ -248,6 +248,88 @@ impl HerdrClient {
         }
         self.call("agent.start", dict(params), cli).map(|_| ())
     }
+
+    /// Whether the pane's shell is the one in its foreground.
+    ///
+    /// False while the pane has no shell yet, and while something the shell
+    /// started is still running in front of it.
+    pub fn shell_in_front(&mut self, pane_id: &str) -> Result<bool> {
+        let result = self.call(
+            "pane.process_info",
+            dict(vec![("pane_id", Value::str(pane_id))]),
+            args(&["pane", "process-info", "--pane", pane_id]),
+        )?;
+        let info = result.get("process_info").cloned().unwrap_or(Value::Null);
+        let Value::Int(shell) = info.get("shell_pid") else { return Ok(false) };
+        Ok(match info.get("foreground_process_group_id") {
+            Value::Int(group) => group == shell,
+            _ => true,
+        })
+    }
+
+    /// What the pane is showing, as text.
+    pub fn screen(&mut self, pane_id: &str) -> Result<String> {
+        let result = self.call(
+            "pane.read",
+            dict(vec![("pane_id", Value::str(pane_id)), ("source", Value::str("visible"))]),
+            args(&["pane", "read", pane_id, "--source", "visible"]),
+        )?;
+        Ok(result.get("read").and_then(|read| read.get("text").as_str()).unwrap_or("").to_string())
+    }
+
+    /// Type a command into a pane's shell and press Enter.
+    ///
+    /// One `pane.send_input`, the text and the Enter queued together, which
+    /// is what `herdr pane run` sends -- and that command is the fallback.
+    /// It prints nothing when it works, so its answer is read as an exit
+    /// status and not as the JSON the other commands print.
+    pub fn run_in_pane(&mut self, pane_id: &str, command: &str) -> Result<()> {
+        if self.socket_ok {
+            let params = dict(vec![
+                ("pane_id", Value::str(pane_id)),
+                ("text", Value::str(command)),
+                ("keys", Value::List(vec![Value::str("Enter")])),
+            ]);
+            match self.socket_call("pane.send_input", &params) {
+                Ok(response) => return HerdrClient::unwrap(response).map(|_| ()),
+                Err(Transport::Herdr(error)) => return Err(error),
+                Err(Transport::Fallback) => self.socket_ok = false,
+            }
+        }
+        let argv = vec![
+            self.bin_path.clone(),
+            "pane".to_string(),
+            "run".to_string(),
+            pane_id.to_string(),
+            command.to_string(),
+        ];
+        let output = match crate::proc::run(&argv, self.timeout + 4.0) {
+            Ok(output) => output,
+            Err(crate::proc::RunError::Spawn(error)) if error.kind() == io::ErrorKind::NotFound => {
+                return Err(HerdrError::new("herdr binary not found (set HERDR_BIN_PATH)"));
+            }
+            Err(crate::proc::RunError::Spawn(error)) => return Err(HerdrError::new(os_error_str(&error))),
+            Err(crate::proc::RunError::Timeout) => return Err(HerdrError::new("herdr pane run timed out")),
+        };
+        // An error comes back as JSON on either stream; anything else from a
+        // run that succeeded is an answer.
+        for stream in [&output.stdout, &output.stderr] {
+            let text = String::from_utf8_lossy(stream);
+            if let Some(last) = pystr::splitlines(pystr::strip(&text)).last() {
+                if let Ok(response @ Value::Dict(_)) = pyjson::loads(last) {
+                    if response.get("error").truthy() {
+                        return HerdrClient::unwrap(response).map(|_| ());
+                    }
+                }
+            }
+        }
+        if output.success {
+            return Ok(());
+        }
+        let err = String::from_utf8_lossy(&output.stderr);
+        let err = pystr::strip(&err);
+        Err(HerdrError::new(if err.is_empty() { "herdr pane run failed" } else { err }))
+    }
 }
 
 fn args(items: &[&str]) -> Vec<String> {

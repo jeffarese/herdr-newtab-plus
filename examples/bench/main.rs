@@ -110,6 +110,7 @@ mod unix {
     const FRAME_DONE: &[u8] = b"help";
     const DOWN: &[u8] = b"\x1b[B";
     const SHIFT_TAB: &[u8] = b"\x1b[Z";
+    const LEFT: &[u8] = b"\x1b[D";
     const ESC: &[u8] = b"\x1b";
     const ENTER: &[u8] = b"\r";
     const BACKSPACE: &[u8] = b"\x7f";
@@ -203,9 +204,11 @@ mod unix {
         session.wait_for(FRAME_DONE, 0)?;
         session.settle(0.15);
         // The first row is a recent opened with claude, so the chip row is on
-        // claude already; shift+tab back to the shell for a create without one.
+        // claude already; shift+tab to the row and left to the shell for a
+        // create without one.
         if !agent {
             session.key(SHIFT_TAB);
+            session.key(LEFT);
         }
         let sent = session.send(ENTER);
         let exited = session.wait_exit()?;

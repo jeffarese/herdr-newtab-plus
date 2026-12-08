@@ -207,3 +207,68 @@ fn a_real_refusal_is_not_retried() {
     assert!(!transient("unknown agent kind: nope"));
     assert!(!transient("agent name already in use"));
 }
+
+// -- an agent that is a command ------------------------------------------------
+
+#[test]
+fn a_command_is_typed_with_its_enter_in_one_request() {
+    let herdr = FakeHerdr::serve(r#"{"id": "newtab", "result": {"type": "ok"}}"#);
+    herdr.client().run_in_pane("w1:p9", "agp --x 'a b'").unwrap();
+    let (method, params) = herdr.calls().pop().expect("a socket request");
+    assert_eq!(method, "pane.send_input");
+    assert_params(&params, r#"{"pane_id": "w1:p9", "text": "agp --x 'a b'", "keys": ["Enter"]}"#);
+}
+
+#[test]
+fn a_refusal_to_type_it_is_an_error() {
+    let herdr = FakeHerdr::serve(r#"{"id": "newtab", "error": {"message": "pane gone"}}"#);
+    assert_eq!(herdr.client().run_in_pane("w1:p9", "agp"), Err(HerdrError::new("pane gone")));
+}
+
+#[test]
+fn without_a_socket_the_command_goes_through_pane_run_which_prints_nothing() {
+    use std::os::unix::fs::PermissionsExt;
+    let _lock = env_lock();
+    let bin = TempDir::new();
+    bin.touch("herdr", "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > \"$(dirname \"$0\")/argv\"\n");
+    std::fs::set_permissions(bin.join("herdr"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut client = HerdrClient::new(Some(bin.join("no-socket")), Some(bin.join("herdr")), 4.0);
+    client.run_in_pane("w1:p9", "agp codex").unwrap();
+    let argv = std::fs::read_to_string(bin.join("argv")).unwrap();
+    assert_eq!(argv.lines().collect::<Vec<_>>(), vec!["pane", "run", "w1:p9", "agp codex"]);
+}
+
+#[test]
+fn a_pane_run_that_fails_says_what_herdr_said() {
+    use std::os::unix::fs::PermissionsExt;
+    let _lock = env_lock();
+    let bin = TempDir::new();
+    bin.touch("herdr", "#!/bin/sh\necho 'no such pane' >&2\nexit 1\n");
+    std::fs::set_permissions(bin.join("herdr"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut client = HerdrClient::new(Some(bin.join("no-socket")), Some(bin.join("herdr")), 4.0);
+    assert_eq!(client.run_in_pane("w1:p9", "agp"), Err(HerdrError::new("no such pane")));
+}
+
+fn in_front(process_info: &str) -> bool {
+    let reply = format!(r#"{{"id": "newtab", "result": {{"process_info": {}}}}}"#, process_info);
+    let herdr = FakeHerdr::serve(&reply);
+    herdr.client().shell_in_front("w1:p9").unwrap()
+}
+
+#[test]
+fn a_shell_is_in_front_when_the_foreground_is_its_own() {
+    assert!(in_front(r#"{"shell_pid": 10, "foreground_process_group_id": 10}"#));
+    assert!(in_front(r#"{"shell_pid": 10, "foreground_process_group_id": null}"#));
+    assert!(!in_front(r#"{"shell_pid": 10, "foreground_process_group_id": 44}"#));
+    assert!(!in_front(r#"{"shell_pid": null}"#));
+    assert!(!in_front("{}"));
+}
+
+#[test]
+fn the_screen_is_what_the_pane_is_showing() {
+    let herdr = FakeHerdr::serve(r#"{"id": "newtab", "result": {"read": {"text": "~ % "}}}"#);
+    assert_eq!(herdr.client().screen("w1:p9").unwrap(), "~ % ");
+    let (method, params) = herdr.calls().pop().expect("a socket request");
+    assert_eq!(method, "pane.read");
+    assert_params(&params, r#"{"pane_id": "w1:p9", "source": "visible"}"#);
+}

@@ -10,7 +10,8 @@
 //! Getting those rows onto the screen without resending the ones that did not
 //! move is `paint`'s job, not this module's.
 
-use crate::agents::{Agent, SKIP_MARK};
+use crate::agents::{command_line, Agent, SKIP_MARK};
+use crate::editor::{self, Editor};
 use crate::icons::GAP;
 use crate::paths::{parent_display, Contents, Scored, SOURCE_PATH, SOURCE_RECENT, SOURCE_SPACE, SOURCE_ZOXIDE};
 use crate::session::{FolderAgent, Target, MODES, SMART, SPACE, TAB};
@@ -247,13 +248,31 @@ fn window(text: &str, cursor: usize, width: isize) -> (String, usize) {
     (slice_from(text, start).to_string(), cursor - start)
 }
 
+#[cfg(test)]
 /// The prompt line: what is typed, the block cursor, and the inline completion.
 ///
 /// The completion is drawn after the cursor in the ghost role rather than
 /// inserted into the query, so it is always obvious which characters are
 /// yours and which are the picker's guess.
 pub fn render_input(theme: &Theme, width: isize, query: &str, cursor: usize, ghost: &str) -> String {
+    render_input_as(theme, width, query, cursor, ghost, true)
+}
+
+/// `render_input`, for a folder field the arrows may have left.
+///
+/// While they are on the agent row the prompt goes quiet and the cursor goes
+/// with it, so there is one lit thing on screen and it is where the keys are.
+/// What was typed stays as it was: typing again picks up where it left off.
+pub fn render_input_as(theme: &Theme, width: isize, query: &str, cursor: usize, ghost: &str, focused: bool) -> String {
     let field = (width - 2).max(4);
+    if !focused {
+        let prompt = text(theme, &[Segment::new("dim", format!("{} ", PROMPT))]);
+        if query.is_empty() {
+            return prompt + " " + &text(theme, &[Segment::new("dim", truncate(PLACEHOLDER, (field - 2).max(0)))]);
+        }
+        let (visible, _) = window(query, char_len(query), field);
+        return prompt + &text(theme, &[Segment::new("muted", visible)]);
+    }
     let prompt = text(theme, &[Segment::bold("accent", format!("{} ", PROMPT), true)]);
     if query.is_empty() {
         let hint = truncate(PLACEHOLDER, (field - 2).max(0));
@@ -320,11 +339,13 @@ pub fn name_column(rows: &[Scored], width: isize) -> isize {
 /// herdr's sidebar uses for it. The folder's own agent -- the one the chips
 /// will move to when the row is selected -- is named here only when there is
 /// no logo at the front of the row to say it instead.
-fn meta(theme: &Theme, row: &Scored, agent: Option<&str>, status: Option<&str>) -> Vec<Segment> {
+fn meta(theme: &Theme, row: &Scored, agent: Option<&str>, look: Option<&str>, status: Option<&str>) -> Vec<Segment> {
     let mut pieces: Vec<Vec<Segment>> = Vec::new();
     if let Some(agent) = agent.filter(|a| !a.is_empty()) {
-        if theme.logo(Some(agent)).is_empty() {
-            pieces.push(vec![Segment::new(&theme.agent_role(Some(agent)), agent)]);
+        // A borrowed logo says whose agent it is, not which: an added one
+        // is named beside it.
+        if theme.logo(look).is_empty() || look != Some(agent) {
+            pieces.push(vec![Segment::new(&theme.agent_role(look), agent)]);
         }
     }
     let badge = badge(row);
@@ -350,6 +371,7 @@ fn meta(theme: &Theme, row: &Scored, agent: Option<&str>, status: Option<&str>) 
     out
 }
 
+#[cfg(test)]
 /// One folder: its name, where it lives, and what already knows about it.
 ///
 /// `agent` is the agent this folder was last opened with, and `status` the
@@ -365,21 +387,37 @@ pub fn render_row(
     agent: Option<&str>,
     status: Option<&str>,
 ) -> String {
+    render_row_as(theme, row, width, selected, name_room, agent, agent, status)
+}
+
+/// `render_row`, for an agent drawn as another: `agent` is the name on its
+/// chip, `look` the kind whose logo and colour it wears.
+#[allow(clippy::too_many_arguments)]
+pub fn render_row_as(
+    theme: &Theme,
+    row: &Scored,
+    width: isize,
+    selected: bool,
+    name_room: Option<isize>,
+    agent: Option<&str>,
+    look: Option<&str>,
+    status: Option<&str>,
+) -> String {
     let background = if selected { theme.selection_bg.as_str() } else { "" };
 
     let marker =
         if selected { Segment::bold("accent", format!("{} ", SELECTED_BAR), true) } else { Segment::new("", "  ") };
     let mut segments: Vec<Segment> = vec![marker];
     if theme.agent_icons {
-        let logo = theme.logo(agent);
+        let logo = theme.logo(look);
         segments.push(if !logo.is_empty() {
-            Segment::new(&theme.agent_role(agent), format!("{}{}", logo, GAP))
+            Segment::new(&theme.agent_role(look), format!("{}{}", logo, GAP))
         } else {
             Segment::new("", format!(" {}", GAP))
         });
     }
 
-    let meta = if width >= 44 { meta(theme, row, agent, status) } else { Vec::new() };
+    let meta = if width >= 44 { meta(theme, row, agent, look, status) } else { Vec::new() };
     let meta_width = if meta.is_empty() { 0 } else { width_of(&meta) + 2 };
 
     let lead = width_of(&segments);
@@ -452,10 +490,10 @@ pub fn chip_label(chip: &Agent, selected: bool, skipping: bool) -> String {
 fn chip(theme: &Theme, chip: &Agent, selected: bool, skipping: bool, pill: bool) -> Vec<Segment> {
     let label = chip_label(chip, selected, skipping);
     let warn = selected && skipping && !chip.is_none();
-    let role = theme.agent_role(Some(&chip.kind));
+    let role = theme.agent_role(Some(chip.look()));
     let mut out = vec![Segment::new("", " ")];
     if theme.agent_icons {
-        let logo = if chip.is_none() { SHELL_MARK.to_string() } else { theme.logo(Some(&chip.kind)) };
+        let logo = if chip.is_none() { SHELL_MARK.to_string() } else { theme.logo(Some(chip.look())) };
         if !logo.is_empty() {
             let logo_role = if chip.is_none() {
                 "muted"
@@ -485,6 +523,7 @@ fn chip(theme: &Theme, chip: &Agent, selected: bool, skipping: bool, pill: bool)
     out
 }
 
+#[cfg(test)]
 /// The agent row, and the columns each chip covers so a click can find it.
 ///
 /// The spans come from the same pass that draws the row, so a chip widened by
@@ -498,6 +537,48 @@ pub fn chips_row(
     selected: usize,
     skipping: bool,
 ) -> (String, Vec<(isize, isize)>) {
+    let row = chips_row_as(theme, width, chips, selected, skipping, false);
+    (row.text, row.spans)
+}
+
+/// The agent row as drawn: its text, the columns of each chip, and the
+/// columns of the `+ add` at its end -- `(-1, -1)` when that did not fit.
+pub struct ChipsRow {
+    pub text: String,
+    pub spans: Vec<(isize, isize)>,
+    pub add: (isize, isize),
+}
+
+/// What the row ends with, to say it can be added to and to give the mouse
+/// somewhere to do it. The first thing shed when the chips need the room.
+pub const CHIP_ADD: &str = "+ add";
+
+/// The row's label, lit and barred while the arrows are on the row: the same
+/// bar the list puts on the folder you are on.
+fn chip_lead(theme: &Theme, focused: bool) -> String {
+    if !focused {
+        return text(theme, &[Segment::new("muted", CHIP_LEAD)]);
+    }
+    let label = CHIP_LEAD.trim_start();
+    text(
+        theme,
+        &[
+            Segment::bold("accent", SELECTED_BAR, true),
+            Segment::new("", " ".repeat(CHIP_LEAD.len() - label.len() - 1)),
+            Segment::bold("accent", label, true),
+        ],
+    )
+}
+
+/// `chips_row`, with whether the arrows are on the row.
+pub fn chips_row_as(
+    theme: &Theme,
+    width: isize,
+    chips: &[Agent],
+    selected: usize,
+    skipping: bool,
+    focused: bool,
+) -> ChipsRow {
     let pill = !theme.selection_bg.is_empty();
     let cells: Vec<Vec<Segment>> =
         chips.iter().enumerate().map(|(index, c)| chip(theme, c, index == selected, skipping, pill)).collect();
@@ -527,7 +608,7 @@ pub fn chips_row(
     }
 
     let mut spans: Vec<(isize, isize)> = vec![(-1, -1); count];
-    let mut out = vec![text(theme, &[Segment::new("muted", CHIP_LEAD)])];
+    let mut out = vec![chip_lead(theme, focused)];
     let mut column = lead;
     if head > 0 {
         out.push(text(theme, &[Segment::new("dim", "‹ ")]));
@@ -558,9 +639,16 @@ pub fn chips_row(
         for cell in &cells[head.min(count)..tail.min(count)] {
             flat.extend(cell.iter().cloned());
         }
-        return (text(theme, &fit(&flat, width)), vec![(-1, -1); count]);
+        return ChipsRow { text: text(theme, &fit(&flat, width)), spans: vec![(-1, -1); count], add: (-1, -1) };
     }
-    (out.concat(), spans)
+    let mut add = (-1, -1);
+    let gap = 3;
+    if head == 0 && tail >= count && column + gap + display_width(CHIP_ADD) as isize <= width {
+        out.push(" ".repeat(gap as usize));
+        out.push(text(theme, &[Segment::new(if focused { "muted" } else { "dim" }, CHIP_ADD)]));
+        add = (column + gap, column + gap + display_width(CHIP_ADD) as isize);
+    }
+    ChipsRow { text: out.concat(), spans, add }
 }
 
 /// The agent row, always visible so the choice never has to be discovered.
@@ -620,9 +708,9 @@ pub fn render_target(
             segments.push(Segment::bold("space", target.workspace_label.clone().unwrap_or_default(), true));
         }
         if let Some(agent) = agent.filter(|a| !a.is_none()) {
-            let role = if skipping { "warn".to_string() } else { theme.agent_role(Some(&agent.kind)) };
+            let role = if skipping { "warn".to_string() } else { theme.agent_role(Some(agent.look())) };
             segments.push(Segment::new("rule", "  ·  "));
-            let logo = theme.logo(Some(&agent.kind));
+            let logo = theme.logo(Some(agent.look()));
             if !logo.is_empty() {
                 segments.push(Segment::new(&role, format!("{}{}", logo, GAP)));
             }
@@ -631,6 +719,11 @@ pub fn render_target(
             // the line that says what Enter does.
             if skipping {
                 segments.push(Segment::new("warn", " (skip permissions)"));
+            }
+            // An added agent is a command, and this is the line that says
+            // what Enter does: say which, when the name does not already.
+            if let Some(command) = agent.command.as_deref().filter(|command| *command != agent.label) {
+                segments.push(Segment::new("dim", format!("  runs {}", command)));
             }
         }
     } else {
@@ -903,6 +996,187 @@ fn preview_listing(theme: &Theme, width: isize, room: isize, preview: &Preview) 
     out
 }
 
+// -- the agent form --------------------------------------------------------
+
+pub const EDITOR_ADD: &str = "add an agent";
+pub const EDITOR_CHANGE: &str = "change an agent";
+pub const EDITOR_CLOSE: &str = "⏎  save   esc  cancel";
+pub const EDITOR_LABEL: isize = 11;
+/// The rows the form needs to keep a blank line between its fields, and the
+/// rows it needs to keep the line of words under each.
+pub const EDITOR_AIRY: isize = 22;
+pub const EDITOR_WORDED: isize = 15;
+
+pub const EDITOR_FIELDS: [(&str, &str); 3] = [
+    ("name", "what the chip says, and what a folder remembers it by"),
+    ("command", "typed into the new tab's shell. Left empty, it is the name"),
+    ("like", "the agent that command starts: it lends its logo, its colour and what ^Y passes"),
+];
+
+/// What the form is drawn from.
+pub struct EditorView<'a> {
+    pub editor: &'a Editor,
+    /// What ^Y would add to the command, for the agent as it stands.
+    pub skip: Vec<String>,
+    /// Agents taken off the row that naming would bring back.
+    pub hidden: Vec<String>,
+}
+
+/// A line of the form's text with its cursor, or what stands in for it.
+fn editor_line(theme: &Theme, line: &editor::LineEdit, focused: bool, stand_in: &str, room: isize) -> String {
+    if !focused {
+        if line.text.is_empty() {
+            return text(theme, &[Segment::new("ghost", truncate(stand_in, room))]);
+        }
+        let (visible, _) = window(&line.text, char_len(&line.text), room);
+        return text(theme, &[Segment::new("text", visible)]);
+    }
+    let (visible, position) = window(&line.text, line.cursor.min(char_len(&line.text)), room - 1);
+    let position = position.min(char_len(&visible));
+    let before = slice(&visible, 0, position);
+    let under = if position < char_len(&visible) { slice(&visible, position, position + 1) } else { " " };
+    let after = slice_from(&visible, (position + 1).min(char_len(&visible)));
+    let mut out = text(theme, &[Segment::new("text", before)]) + "\x1b[7m" + under + "\x1b[27m";
+    out.push_str(&text(theme, &[Segment::new("text", after)]));
+    if line.text.is_empty() {
+        out.push_str(&text(theme, &[Segment::new("ghost", truncate(stand_in, (room - 1).max(0)))]));
+    }
+    out
+}
+
+/// A kind as the form names it: its logo when there is one, then its name.
+fn kind_segments(theme: &Theme, kind: &str, bold: bool) -> Vec<Segment> {
+    if kind.is_empty() {
+        return vec![Segment::new("muted", "nothing")];
+    }
+    let role = theme.agent_role(Some(kind));
+    let mut out = Vec::new();
+    let logo = theme.logo(Some(kind));
+    if !logo.is_empty() {
+        out.push(Segment::new(&role, format!("{}{}", logo, GAP)));
+    }
+    out.push(Segment::bold(&role, kind, bold));
+    out
+}
+
+fn editor_label(label: &str, focused: bool) -> Vec<Segment> {
+    vec![
+        if focused { Segment::bold("accent", format!("{} ", SELECTED_BAR), true) } else { Segment::new("", "  ") },
+        Segment::bold(if focused { "accent" } else { "muted" }, pad(label, EDITOR_LABEL), focused),
+    ]
+}
+
+/// The whole popup, given over to one agent: three fields, and under them
+/// what the chip will say and exactly what Enter and ^Y will run, so the
+/// form is checked by reading it rather than by opening a tab.
+pub fn render_editor(theme: &Theme, width: isize, height: isize, view: &EditorView) -> Vec<String> {
+    let form = view.editor;
+    let rule = render_rule(theme, width, -1, "┼");
+    let title = if form.is_new() { EDITOR_ADD } else { EDITOR_CHANGE };
+    // A short popup keeps the fields and what they come to, and gives up the
+    // air between them first and the words under them second.
+    let airy = height >= EDITOR_AIRY;
+    let worded = height >= EDITOR_WORDED;
+    let mut rows = vec![panel_title(theme, width, title, EDITOR_CLOSE), rule.clone()];
+    if airy {
+        rows.push(String::new());
+    }
+    let indent = 2 + EDITOR_LABEL;
+    let room = (width - indent - 1).max(4);
+    let note = |words: &str| {
+        text(theme, &fit(&[Segment::new("", " ".repeat(indent as usize)), Segment::new("dim", words)], width))
+    };
+
+    let name = form.name_text();
+    for (index, (label, words)) in EDITOR_FIELDS.iter().enumerate() {
+        let focused = form.field == index;
+        let mut line = text(theme, &editor_label(label, focused));
+        match index {
+            editor::NAME => line.push_str(&editor_line(theme, &form.name, focused, "agp, opus, review…", room)),
+            editor::COMMAND => {
+                let stand_in = if name.is_empty() { "the name, unless you say otherwise" } else { name.as_str() };
+                line.push_str(&editor_line(theme, &form.command, focused, stand_in, room));
+            }
+            _ => {
+                let mut segments = Vec::new();
+                if focused {
+                    segments.push(Segment::new("muted", "‹ "));
+                }
+                segments.extend(kind_segments(theme, &form.like(), focused));
+                if focused {
+                    segments.push(Segment::new("muted", " ›"));
+                    segments.push(Segment::new("dim", "   ←→ or its first letter"));
+                }
+                line.push_str(&text(theme, &fit(&segments, room)));
+            }
+        }
+        rows.push(line);
+        if worded {
+            rows.push(note(words));
+        }
+        if airy {
+            rows.push(String::new());
+        }
+    }
+
+    rows.push(rule.clone());
+    let fact = |label: &str, segments: Vec<Segment>| {
+        let mut all = vec![Segment::new("", "  "), Segment::new("dim", pad(label, EDITOR_LABEL))];
+        all.extend(segments);
+        text(theme, &fit(&all, width))
+    };
+    let like = form.like();
+    if name.is_empty() {
+        rows.push(fact("chip", vec![Segment::new("dim", "a name is all it needs")]));
+    } else {
+        let look = if form.is_builtin() || like.is_empty() { name.as_str() } else { like.as_str() };
+        let role = theme.agent_role(Some(look));
+        let mut chip = Vec::new();
+        let logo = theme.logo(Some(look));
+        if !logo.is_empty() {
+            chip.push(Segment::new(&role, format!("{}{}", logo, GAP)));
+        }
+        chip.push(Segment::bold(&role, name.clone(), true));
+        rows.push(fact("chip", chip));
+        if form.is_builtin() {
+            rows.push(fact("⏎ runs", vec![Segment::new("text", format!("{}, started by Herdr itself", name))]));
+        } else {
+            rows.push(fact("⏎ runs", vec![Segment::new("text", form.command_text())]));
+        }
+        rows.push(if view.skip.is_empty() {
+            fact("^Y runs", vec![Segment::new("dim", "the same: no skip-permissions flag is known for it")])
+        } else if form.is_builtin() {
+            fact("^Y runs", vec![Segment::new("warn", format!("{} {}", name, view.skip.join(" ")))])
+        } else {
+            fact("^Y runs", vec![Segment::new("warn", command_line(&form.command_text(), &view.skip))])
+        });
+    }
+    if airy {
+        rows.push(String::new());
+    }
+    if !form.error.is_empty() {
+        rows.push(text(theme, &fit(&[Segment::new("", "  "), Segment::new("error", form.error.clone())], width)));
+    } else if !view.hidden.is_empty() {
+        let words = format!("off the row: {} · name one to put it back", view.hidden.join(", "));
+        rows.push(text(theme, &fit(&[Segment::new("", "  "), Segment::new("muted", words)], width)));
+    }
+
+    // The keys sit on the floor, where the picker keeps its own.
+    let height = height.max(0) as usize;
+    let hints: Vec<(String, String)> = [("⇥ ↑↓", "field"), ("←→", "cursor, or like"), ("⏎", "save"), ("esc", "cancel")]
+        .iter()
+        .map(|(key, label)| (key.to_string(), label.to_string()))
+        .collect();
+    let floor = [rule, render_footer(theme, width, &hints, "", "")];
+    if height > rows.len() + floor.len() {
+        rows.resize(height - floor.len(), String::new());
+        rows.extend(floor);
+    }
+    rows.truncate(height);
+    rows.resize(height, String::new());
+    rows
+}
+
 pub const HELP_TITLE: &str = "what this popup does";
 pub const HELP_CLOSE: &str = "? or esc  close";
 
@@ -930,9 +1204,8 @@ pub const HELP_MODES: [(&str, &str); 3] = [
 pub const HELP_NOTES: [(&str, &str); 3] = [
     (
         "^Y",
-        "starts that agent with its permission prompts off, for this tab only — never remembered, \
-         unlike the agent. claude and codex have checked flags; anything else refuses rather than \
-         guess until skip_permission_flags in config.json teaches it one.",
+        "starts that agent with its permission prompts off, for this tab only. claude and codex \
+         have checked flags, one you add takes those of the agent it is like, anything else refuses.",
     ),
     (
         "the list",
@@ -942,24 +1215,27 @@ pub const HELP_NOTES: [(&str, &str); 3] = [
     ),
     (
         "the agent",
-        "a shell, or any agent Herdr can start that is installed here. Each folder remembers the \
-         one you last opened it with and shows it on its row; the new one is named after the \
-         folder.",
+        "a shell, any agent Herdr starts that is installed here, and the ones you add: a name and \
+         a command typed into the new tab. A folder remembers its last; the row keeps your order.",
     ),
 ];
 
 /// A key and what it does.
 pub type HelpKey = (&'static str, &'static str);
 
+/// What the two columns of keys are about.
+pub const HELP_KEY_HEADS: (&str, &str) = ("the folder", "the agent row, once ⇥ has put the arrows on it");
+
 /// Two columns, because the keys are the part of this you scan rather than
-/// read and the rows they save are rows the prose above wanted.
+/// read: the folder's on the left, the agent row's on the right, the way the
+/// two fields are two.
 pub const HELP_KEYS: [(HelpKey, HelpKey); 6] = [
-    (("⇥", "complete, or move the agent"), ("^W", "back one path segment")),
-    (("→", "fill in the highlighted folder"), ("^U", "clear the input")),
-    (("↑↓", "move the folders"), ("^R", "rescan the filesystem")),
-    (("⇧⇥", "move the agents"), ("^O", "show or hide the folder preview")),
-    (("⏎", "create it"), ("click", "select, click again to create")),
-    (("esc", "give up and close the popup"), ("", "")),
+    (("⇥", "complete, or go to the agent row"), ("←→", "pick the agent")),
+    (("→", "fill in the highlighted folder"), ("⇧←→", "move it along the row")),
+    (("↑↓", "move the folders, from either field"), ("^A", "add one: a name, and a command to run")),
+    (("^W ^U", "back one path segment, clear"), ("^E", "change it")),
+    (("^R ^O", "rescan, show or hide the preview"), ("^X ^Z", "take it off the row, put it back")),
+    (("⏎ esc", "create it, or close the popup"), ("click", "select; again on a folder creates")),
 ];
 
 pub const HELP_KEY_COLUMN: isize = 11;
@@ -988,6 +1264,7 @@ pub fn render_help(theme: &Theme, width: isize, height: isize, mode: &str) -> Ve
         rows.extend(help_entry(theme, width, key, body, HELP_KEY_COLUMN));
     }
     rows.push(rule);
+    rows.push(help_heads(theme, width));
     for (left, right) in HELP_KEYS {
         rows.push(help_key_row(theme, width, left, right));
     }
@@ -1000,14 +1277,24 @@ pub fn render_help(theme: &Theme, width: isize, height: isize, mode: &str) -> Ve
 }
 
 fn help_title(theme: &Theme, width: isize) -> String {
-    let gap = width - 2 - display_width(HELP_TITLE) as isize - display_width(HELP_CLOSE) as isize;
-    let mut segments =
-        vec![Segment::new("", " "), Segment::bold("accent", truncate(HELP_TITLE, (width - 2).max(0)), true)];
+    panel_title(theme, width, HELP_TITLE, HELP_CLOSE)
+}
+
+/// A panel's heading, and at the far end the keys that leave it: each key in
+/// the accent, each label after it dim.
+fn panel_title(theme: &Theme, width: isize, title: &str, close: &str) -> String {
+    let gap = width - 2 - display_width(title) as isize - display_width(close) as isize;
+    let mut segments = vec![Segment::new("", " "), Segment::bold("accent", truncate(title, (width - 2).max(0)), true)];
     if gap >= 2 {
-        let (keys, label) = HELP_CLOSE.split_once("  ").unwrap_or((HELP_CLOSE, ""));
         segments.push(Segment::new("", " ".repeat(gap as usize)));
-        segments.push(Segment::new("accent", keys));
-        segments.push(Segment::new("dim", format!("  {}", label)));
+        for (index, pair) in close.split("   ").enumerate() {
+            let (keys, label) = pair.split_once("  ").unwrap_or((pair, ""));
+            if index > 0 {
+                segments.push(Segment::new("", "   "));
+            }
+            segments.push(Segment::new("accent", keys));
+            segments.push(Segment::new("dim", format!("  {}", label)));
+        }
     }
     text(theme, &segments)
 }
@@ -1042,6 +1329,18 @@ fn help_entry(theme: &Theme, width: isize, keys: &str, body: &str, column: isize
             )
         })
         .collect()
+}
+
+/// The line over the keys that says whose each column is.
+fn help_heads(theme: &Theme, width: isize) -> String {
+    let half = 10.max(floordiv(width - HELP_INDENT, 2));
+    let (left, right) = HELP_KEY_HEADS;
+    let segments = [
+        Segment::new("", " ".repeat(HELP_INDENT as usize)),
+        Segment::bold("text", pad(&truncate(left, half - 5), half - 5), true),
+        Segment::bold("text", right, true),
+    ];
+    text(theme, &fit(&segments, width))
 }
 
 fn help_key_row(theme: &Theme, width: isize, left: (&str, &str), right: (&str, &str)) -> String {

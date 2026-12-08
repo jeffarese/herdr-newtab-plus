@@ -7,6 +7,7 @@
 
 use crate::pyjson::{self, py_eq, Map, Value};
 use crate::pystr;
+use crate::roster::{custom_of, Custom};
 use crate::session::{mode_of, SMART};
 
 /// Scanned one level deep for folders to offer before anything is typed.
@@ -26,6 +27,10 @@ pub struct Config {
     /// it was left on is remembered in the state file.
     pub create: &'static str,
     pub agents: Agents,
+    /// Agents Herdr does not start itself, each a command of its own. The
+    /// picker's own ^A writes the same thing to its state; this is for a row
+    /// you would rather keep in a file.
+    pub custom_agents: Vec<Custom>,
     pub default_agent: String,
     /// kind -> argv that starts that agent with its permission prompts off,
     /// in the order the file listed them.
@@ -81,6 +86,15 @@ impl Config {
             Some(Value::List(items)) => Agents::Listed(strings(items)),
             _ => Agents::Auto,
         };
+
+        let mut custom_agents: Vec<Custom> = Vec::new();
+        if let Some(Value::List(items)) = get("custom_agents") {
+            for custom in items.iter().filter_map(custom_of) {
+                if !custom_agents.iter().any(|seen| seen.name == custom.name) {
+                    custom_agents.push(custom);
+                }
+            }
+        }
 
         let default_agent = match get("default_agent") {
             Some(Value::Str(s)) => s.clone(),
@@ -145,6 +159,7 @@ impl Config {
             roots,
             create,
             agents,
+            custom_agents,
             default_agent,
             skip_permission_flags,
             zoxide,

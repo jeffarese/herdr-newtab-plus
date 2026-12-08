@@ -10,14 +10,16 @@
 //! Nothing here talks to Herdr except through the snapshot taken when the
 //! picker opens. Creating anything happens after the popup is gone, in `cli`.
 
-use crate::agents::{can_skip_permissions, initial_index, Agent};
+use crate::agents::{initial_index, skip_flags_for, Agent};
 use crate::config::Config;
+use crate::editor::{Editor, Step};
 use crate::keys::{Event, KeyDecoder, MouseKind};
 use crate::paint::Painter;
 use crate::paths::{self, Row, Scored};
 use crate::pyjson::Value;
 use crate::pystr;
 use crate::render::{self, Layout, Preview};
+use crate::roster::Roster;
 use crate::session::{
     folder_statuses_and_agents, next_mode, normalize, resolve_target_with, resolved, space_folders, FolderAgent,
     SpaceMap, Target,
@@ -35,6 +37,16 @@ pub const STATUS_SECONDS: f64 = 2.5;
 pub enum Outcome {
     Cancel,
     Confirm,
+}
+
+/// Which of the two fields the arrow keys are in.
+///
+/// Typing always goes to the folder, whichever it is: the agent row is a
+/// place the arrows can be, not a mode the keyboard is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Focus {
+    Folder,
+    Agent,
 }
 
 /// What the picker returns: a folder, an agent, and where it should land.
@@ -74,6 +86,13 @@ pub struct Picker {
     pub offset: usize,
     pub chip: usize,
     chip_pinned: bool,
+    pub focus: Focus,
+    /// The row as it was arranged, and where that is written down.
+    pub roster: Roster,
+    /// The add-or-change form, which takes the whole popup while it is up.
+    pub editor: Option<Editor>,
+    /// The chip ^X last took off and where it stood, for ^Z to put back.
+    removed: Option<(Agent, usize)>,
     /// Where Enter lands: the automatic decision, or one of the two overrides.
     /// One setting for the whole picker, and it outlives the popup.
     pub create_mode: &'static str,
@@ -110,6 +129,8 @@ pub struct Picker {
     pub(crate) row_top: isize,
     pub(crate) chip_row: isize,
     pub(crate) chip_spans: Vec<(isize, isize)>,
+    /// The columns of the row's `+ add`, when it is drawn.
+    pub(crate) add_span: (isize, isize),
 }
 
 impl Picker {
@@ -145,6 +166,10 @@ impl Picker {
             offset: 0,
             chip,
             chip_pinned: false,
+            focus: Focus::Folder,
+            roster: Roster::default(),
+            editor: None,
+            removed: None,
             create_mode,
             skip_permissions: false,
             help: false,
@@ -165,6 +190,7 @@ impl Picker {
             row_top: 0,
             chip_row: -1,
             chip_spans: Vec::new(),
+            add_span: (-1, -1),
         };
         picker.refilter(None);
         picker
@@ -222,7 +248,7 @@ impl Picker {
 
     /// Whether the selected agent has a known way to skip its prompts.
     pub fn can_skip(&self) -> bool {
-        can_skip_permissions(&self.agent().kind, &self.config.skip_permission_flags)
+        !skip_flags_for(self.agent(), &self.config.skip_permission_flags).is_empty()
     }
 
     /// Whether Enter would actually pass the skip-permissions flags.
@@ -323,6 +349,11 @@ impl Picker {
             self.toggle_help();
             return;
         }
+        if let Some(editor) = self.editor.as_mut() {
+            editor.insert(text);
+            self.dirty = true;
+            return;
+        }
         // A path can legitimately contain a question mark, so `?` only asks
         // for the panel where it cannot be something you meant to type.
         if text == "?" && !pasted && self.query.is_empty() {
@@ -337,6 +368,8 @@ impl Picker {
         if cleaned.is_empty() {
             return;
         }
+        // Typing is always about the folder, wherever the arrows were.
+        self.set_focus(Focus::Folder);
         let at = byte_at(&self.query, self.cursor);
         let query = format!("{}{}{}", &self.query[..at], cleaned, &self.query[at..]);
         let cursor = self.cursor + char_len(&cleaned);
@@ -415,6 +448,175 @@ impl Picker {
         self.dirty = true;
     }
 
+    fn select_agent(&mut self, index: usize) {
+        self.chip = index.min(self.chips.len() - 1);
+        self.chip_pinned = true;
+        self.dirty = true;
+    }
+
+    pub fn set_focus(&mut self, focus: Focus) {
+        if self.focus != focus {
+            self.focus = focus;
+            self.dirty = true;
+        }
+    }
+
+    // -- arranging the row --------------------------------------------------
+
+    /// Carry the selected chip one place along the row. It stops at the ends
+    /// rather than wrapping: a chip that jumped the length of the row would
+    /// be a chip you had lost.
+    pub fn move_agent(&mut self, delta: isize) {
+        let target = self.chip as isize + delta;
+        if target < 0 || target >= self.chips.len() as isize {
+            return;
+        }
+        self.chips.swap(self.chip, target as usize);
+        self.chip = target as usize;
+        self.chip_pinned = true;
+        self.removed = None;
+        self.roster.reorder(&self.chips);
+        self.dirty = true;
+    }
+
+    /// Take the selected chip off the row, and say how to get it back.
+    pub fn remove_agent(&mut self) {
+        if self.agent().is_none() {
+            self.flash("the shell stays: it is what a plain new tab is");
+            return;
+        }
+        let index = self.chip.min(self.chips.len() - 1);
+        let agent = self.chips.remove(index);
+        self.chip = index.min(self.chips.len() - 1);
+        self.chip_pinned = true;
+        self.skip_permissions = false;
+        self.roster.remove(&agent.kind, &self.chips);
+        self.flash(&format!("{} is off the row \u{b7} ^Z puts it back", agent.label));
+        self.removed = Some((agent, index));
+    }
+
+    pub fn restore_agent(&mut self) {
+        let Some((agent, index)) = self.removed.take() else {
+            self.flash("nothing to put back");
+            return;
+        };
+        let index = index.min(self.chips.len());
+        self.chips.insert(index, agent.clone());
+        self.chip = index;
+        self.chip_pinned = true;
+        self.roster.keep(&agent, &self.chips);
+        self.flash(&format!("{} is back", agent.label));
+    }
+
+    pub fn add_agent(&mut self) {
+        self.editor = Some(Editor::adding());
+        self.status = None;
+        self.dirty = true;
+    }
+
+    pub fn edit_agent(&mut self) {
+        if self.agent().is_none() {
+            self.flash("the shell has nothing to change");
+            return;
+        }
+        self.editor = Some(Editor::editing(self.agent()));
+        self.status = None;
+        self.dirty = true;
+    }
+
+    /// Put what the form describes on the row.
+    ///
+    /// A new chip goes after the one you were on, and becomes the one you are
+    /// on; a changed one stays where it was. Either way it is the agent Enter
+    /// would now start, because adding one is nearly always for this tab.
+    fn save_editor(&mut self) {
+        let Some(editor) = self.editor.as_mut() else { return };
+        let agent = match editor.agent() {
+            Ok(agent) => agent,
+            Err(problem) => {
+                editor.error = problem;
+                self.dirty = true;
+                return;
+            }
+        };
+        let original = editor.original.clone();
+        let renamed = original.as_deref() != Some(agent.kind.as_str());
+        if renamed && self.chips.iter().any(|chip| chip.kind == agent.kind) {
+            editor.error = format!("there is already a {} on the row", agent.label);
+            self.dirty = true;
+            return;
+        }
+        self.editor = None;
+        let place = original.as_deref().and_then(|kind| self.chips.iter().position(|chip| chip.kind == kind));
+        let index = match place {
+            Some(index) => {
+                self.chips[index] = agent.clone();
+                index
+            }
+            None => {
+                let index = (self.chip + 1).min(self.chips.len());
+                self.chips.insert(index, agent.clone());
+                index
+            }
+        };
+        if let Some(old) = original.filter(|_| renamed) {
+            self.roster.remove(&old, &self.chips);
+        }
+        self.roster.keep(&agent, &self.chips);
+        self.chip = index;
+        self.chip_pinned = true;
+        self.removed = None;
+        self.focus = Focus::Agent;
+        let what = match (&agent.command, place) {
+            (_, Some(_)) => format!("{} changed", agent.label),
+            (Some(command), None) => format!("{} added \u{b7} runs {}", agent.label, command),
+            (None, None) => format!("{} added", agent.label),
+        };
+        self.flash(&what);
+    }
+
+    fn editor_key(&mut self, name: &str) {
+        let Some(editor) = self.editor.as_mut() else { return };
+        self.dirty = true;
+        match editor.handle_key(name) {
+            Step::Stay => {}
+            Step::Cancel => self.editor = None,
+            Step::Save => self.save_editor(),
+        }
+    }
+
+    /// The keys that mean something else while the arrows are on the agent
+    /// row. `Some` when the key was one of them.
+    ///
+    /// The keys that edit the folder are not among them: they go back to the
+    /// folder and do there what they always do, so nothing typed is ever lost
+    /// to where the arrows happened to be.
+    fn agent_key(&mut self, name: &str) -> Option<Option<Outcome>> {
+        match name {
+            "left" | "ctrl+b" => self.cycle_agent(-1),
+            "right" | "ctrl+f" => self.cycle_agent(1),
+            "home" => self.select_agent(0),
+            "end" => self.select_agent(self.chips.len() - 1),
+            "shift+left" | "alt+left" | "ctrl+left" | "ctrl+shift+left" | "alt+shift+left" | "alt+b" => {
+                self.move_agent(-1)
+            }
+            "shift+right" | "alt+right" | "ctrl+right" | "ctrl+shift+right" | "alt+shift+right" | "alt+f" => {
+                self.move_agent(1)
+            }
+            "ctrl+a" => self.add_agent(),
+            "ctrl+e" => self.edit_agent(),
+            "ctrl+x" | "delete" => self.remove_agent(),
+            "ctrl+z" => self.restore_agent(),
+            "tab" | "shift+tab" => self.set_focus(Focus::Folder),
+            "backspace" | "ctrl+w" | "alt+backspace" | "ctrl+u" | "ctrl+k" => {
+                self.set_focus(Focus::Folder);
+                return None;
+            }
+            _ => return None,
+        }
+        Some(None)
+    }
+
     // -- keys ---------------------------------------------------------------
 
     pub fn handle_key(&mut self, name: &str) -> Option<Outcome> {
@@ -426,6 +628,16 @@ impl Picker {
             // behind the help is not what the key was pressed for.
             self.toggle_help();
             return None;
+        }
+        if self.editor.is_some() {
+            // Enter saves the form and Esc leaves it; neither is about the tab.
+            self.editor_key(name);
+            return None;
+        }
+        if self.focus == Focus::Agent {
+            if let Some(outcome) = self.agent_key(name) {
+                return outcome;
+            }
         }
         match name {
             "esc" => return Some(Outcome::Cancel),
@@ -441,14 +653,14 @@ impl Picker {
             "tab" => {
                 // Shell habit first: complete while there is visibly something
                 // to complete, and only once the path stands on its own move on
-                // to the agent.
+                // to the agent row.
                 if !self.ghost().is_empty() {
                     self.accept_completion();
                 } else {
-                    self.cycle_agent(1);
+                    self.set_focus(Focus::Agent);
                 }
             }
-            "shift+tab" => self.cycle_agent(-1),
+            "shift+tab" => self.set_focus(Focus::Agent),
             "right" | "ctrl+f" => {
                 if self.cursor >= char_len(&self.query) {
                     if !self.accept_completion() {
@@ -551,6 +763,9 @@ impl Picker {
             }
             return None;
         }
+        if self.editor.is_some() {
+            return None; // a form is filled in with the keys
+        }
         match kind {
             MouseKind::WheelUp => {
                 self.move_by(-3, false);
@@ -570,9 +785,15 @@ impl Picker {
                 if (start as i128) < x && x - 1 < end as i128 {
                     self.chip = index;
                     self.chip_pinned = true;
+                    self.focus = Focus::Agent;
                     self.dirty = true;
                     return None;
                 }
+            }
+            let (start, end) = self.add_span;
+            if start >= 0 && (start as i128) < x && x - 1 < end as i128 {
+                self.focus = Focus::Agent;
+                self.add_agent();
             }
             return None;
         }
@@ -588,6 +809,7 @@ impl Picker {
             let index = index as usize;
             let already = index == self.selected;
             self.selected = index;
+            self.focus = Focus::Folder;
             self.sync_agent();
             self.dirty = true;
             // A second click on the row you are already on is the commit, so a
@@ -638,13 +860,18 @@ impl Picker {
             }
             let row = &self.rows[index];
             let path = &row.suggestion.path;
-            let mut text = render::render_row(
+            // The folder's own agent, by the name on its chip and by the
+            // kind that chip is drawn as: an added one wears another's logo.
+            let agent = self.row_agents.get(path).map(|s| s.as_str());
+            let look = agent.map(|kind| self.look_of(kind));
+            let mut text = render::render_row_as(
                 &self.theme,
                 row,
                 body_width,
                 index == self.selected,
                 Some(name_room),
-                self.row_agents.get(path).map(|s| s.as_str()),
+                agent,
+                look,
                 self.statuses.get(path).map(|s| s.as_str()),
             );
             if !bar.is_empty() && !beside {
@@ -658,6 +885,11 @@ impl Picker {
             out.push(text);
         }
         out
+    }
+
+    /// The kind a remembered agent is drawn as: its chip's, when it has one.
+    fn look_of<'a>(&'a self, kind: &'a str) -> &'a str {
+        self.chips.iter().find(|chip| chip.kind == kind).map(|chip| chip.look()).unwrap_or(kind)
     }
 
     /// The list, and the preview beside it when there is one, row by row.
@@ -690,12 +922,27 @@ impl Picker {
         // honour it the hint goes away along with the chip's mark.
         let mut hints: Vec<(String, String)> = Vec::new();
         let pair = |key: &str, label: &str| (key.to_string(), label.to_string());
+        if self.focus == Focus::Agent {
+            // The row's own keys, in the order they are reached for. What
+            // does not fit is shed from the right, and the help has them all.
+            hints.push(pair("←→", "agent"));
+            hints.push(pair("⇧←→", "move"));
+            hints.push(pair("^A", "add"));
+            hints.push(pair("^E", "edit"));
+            hints.push(pair("^X", "remove"));
+            if self.can_skip() {
+                hints.push(pair("^Y", if self.skipping() { "prompts off" } else { "skip perms" }));
+            }
+            hints.push(pair("⇥", "back"));
+            hints.push(pair("⏎", "create"));
+            return hints;
+        }
         // ⇥ says what it would do right now rather than everything it can do.
         if !self.ghost().is_empty() {
             hints.push(pair("⇥", "complete"));
-            hints.push(pair("⇧⇥", "agent"));
+            hints.push(pair("⇧⇥", "agents"));
         } else {
-            hints.push(pair("⇥", "agent"));
+            hints.push(pair("⇥", "agents"));
             hints.push(pair("→", "complete"));
         }
         hints.push(pair("↑↓", "folder"));
@@ -733,6 +980,22 @@ impl Picker {
                 .map(|row| format!("{}{}", pad, row))
                 .collect();
         }
+        if let Some(editor) = &self.editor {
+            self.chip_row = -1;
+            self.row_top = height;
+            let view = render::EditorView {
+                editor,
+                skip: skip_flags_for(
+                    &editor.agent().unwrap_or_else(|_| Agent::new("", "")),
+                    &self.config.skip_permission_flags,
+                ),
+                hidden: self.roster.hidden_offered(),
+            };
+            return render::render_editor(&self.theme, width - 2, height, &view)
+                .into_iter()
+                .map(|row| format!("{}{}", pad, row))
+                .collect();
+        }
 
         let layout = render::compute_layout(width, height, self.preview_fits(width - 2));
         self.preview_showing = layout.preview_width != 0;
@@ -747,7 +1010,14 @@ impl Picker {
         let mut lines = vec![format!(
             "{}{}",
             pad,
-            render::render_input(&self.theme, layout.inner_width, &self.query, self.cursor, &ghost)
+            render::render_input_as(
+                &self.theme,
+                layout.inner_width,
+                &self.query,
+                self.cursor,
+                &ghost,
+                self.focus == Focus::Folder
+            )
         )];
         if layout.rules {
             lines.push(format!("{}{}", pad, render::render_rule(&self.theme, layout.inner_width, junction, "┬")));
@@ -767,15 +1037,22 @@ impl Picker {
         self.chip_row = -1;
         if layout.chips {
             self.chip_row = lines.len() as isize;
-            let (row, spans) =
-                render::chips_row(&self.theme, layout.inner_width, &self.chips, self.chip, self.skipping());
+            let row = render::chips_row_as(
+                &self.theme,
+                layout.inner_width,
+                &self.chips,
+                self.chip,
+                self.skipping(),
+                self.focus == Focus::Agent,
+            );
             // Shifted by the pad column, so a span is in the same columns the
             // mouse reports (less one, as handle_mouse counts them).
             let shift = pad.len() as isize;
-            self.chip_spans = spans
-                .into_iter()
-                .map(|(start, end)| if start >= 0 { (start + shift, end + shift) } else { (start, end) })
-                .collect();
+            let shifted =
+                |(start, end): (isize, isize)| if start >= 0 { (start + shift, end + shift) } else { (start, end) };
+            self.chip_spans = row.spans.into_iter().map(shifted).collect();
+            self.add_span = shifted(row.add);
+            let row = row.text;
             lines.push(format!("{}{}", pad, row));
         }
         if layout.target {

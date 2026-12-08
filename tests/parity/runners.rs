@@ -175,9 +175,13 @@ fn run_picker(cmd: &[String], spec: &Value, scenario: &Value) -> Value {
     // wherever something was created, so neither is cut off early.
     if let Some(server) = machine.server.as_ref() {
         let expect_agent = scenario.get("expect_agent").truthy();
-        if expect_agent || server.has_create() {
-            let timeout = num(spec.get(if expect_agent { "agent_timeout" } else { "create_timeout" }));
-            server.wait_for("agent.start", timeout);
+        if expect_agent || scenario.get("expect_command").truthy() || server.has_create() {
+            // An agent that is a command is typed into the pane instead:
+            // `expect_command` waits for that, the same way.
+            let expect_command = scenario.get("expect_command").truthy();
+            let expected = expect_agent || expect_command;
+            let timeout = num(spec.get(if expected { "agent_timeout" } else { "create_timeout" }));
+            server.wait_for(if expect_command { "pane.send_input" } else { "agent.start" }, timeout);
             sleep(num(spec.get("after_agent")));
         }
     }

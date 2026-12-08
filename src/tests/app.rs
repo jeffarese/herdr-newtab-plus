@@ -2,9 +2,10 @@
 #![allow(unused_imports)]
 
 use crate::agents::Agent;
-use crate::app::{Outcome, Picker};
+use crate::app::{Focus, Outcome, Picker};
 use crate::keys::MouseKind;
 use crate::paths::{self, Row, SOURCE_ROOT};
+use crate::roster::Roster;
 use crate::session::{SPACE, TAB};
 use crate::state::Recents;
 use crate::testutil::*;
@@ -138,31 +139,497 @@ mod agent_chip {
     use super::*;
 
     fn app() -> Picker {
-        picker(catalog(&["a"]))
+        picker(catalog(&["a", "b"]))
     }
 
     #[test]
-    fn shift_tab_cycles_backwards() {
-        let mut app = app();
-        press(&mut app, &["shift+tab"]);
-        assert_eq!(app.agent().label, "pi");
-    }
-
-    #[test]
-    fn tab_cycles_when_there_is_nothing_to_complete() {
+    fn tab_puts_the_arrows_on_the_agent_row_without_moving_it() {
         let mut app = app();
         let start = app.chip;
         press(&mut app, &["tab"]);
-        assert_eq!(app.chip, (start + 1) % 4);
+        assert_eq!(app.focus, Focus::Agent);
+        assert_eq!(app.chip, start);
+    }
+
+    #[test]
+    fn shift_tab_goes_to_the_row_too() {
+        let mut app = app();
+        press(&mut app, &["shift+tab"]);
+        assert_eq!(app.focus, Focus::Agent);
+    }
+
+    #[test]
+    fn the_arrows_then_pick_the_agent() {
+        let mut app = app();
+        press(&mut app, &["tab", "right"]);
+        assert_eq!(app.agent().label, "claude");
+        press(&mut app, &["left", "left"]);
+        assert_eq!(app.agent().label, "pi");
     }
 
     #[test]
     fn the_chip_row_wraps() {
         let mut app = app();
-        for _ in 0..4 {
-            press(&mut app, &["tab"]);
-        }
+        press(&mut app, &["tab", "right", "right", "right", "right"]);
         assert_eq!(app.chip, 0);
+    }
+
+    #[test]
+    fn home_and_end_go_to_the_ends_of_the_row() {
+        let mut app = app();
+        press(&mut app, &["tab", "end"]);
+        assert_eq!(app.agent().label, "pi");
+        press(&mut app, &["home"]);
+        assert_eq!(app.agent().label, "shell");
+    }
+
+    #[test]
+    fn tab_again_gives_the_arrows_back() {
+        let mut app = app();
+        press(&mut app, &["tab", "tab"]);
+        assert_eq!(app.focus, Focus::Folder);
+        press(&mut app, &["shift+tab", "shift+tab"]);
+        assert_eq!(app.focus, Focus::Folder);
+    }
+
+    #[test]
+    fn without_the_row_the_arrows_are_the_folders_own() {
+        let mut app = app();
+        press(&mut app, &["left", "right"]);
+        assert_eq!(app.chip, 0);
+    }
+
+    #[test]
+    fn up_and_down_move_the_folders_from_the_row() {
+        let mut app = app();
+        press(&mut app, &["tab", "down"]);
+        assert_eq!(app.selected, 1);
+        assert_eq!(app.focus, Focus::Agent);
+    }
+
+    #[test]
+    fn typing_goes_to_the_folder_wherever_the_arrows_are() {
+        let mut app = app();
+        press(&mut app, &["tab", "right"]);
+        app.insert("b", false);
+        assert_eq!(app.query, "b");
+        assert_eq!(app.focus, Focus::Folder);
+        assert_eq!(app.agent().label, "claude"); // and the agent stays picked
+    }
+
+    #[test]
+    fn deleting_goes_back_to_the_folder_and_deletes() {
+        let mut app = app();
+        app.insert("ab", false);
+        press(&mut app, &["tab", "backspace"]);
+        assert_eq!(app.query, "a");
+        assert_eq!(app.focus, Focus::Folder);
+        press(&mut app, &["tab", "ctrl+u"]);
+        assert_eq!(app.query, "");
+        assert_eq!(app.focus, Focus::Folder);
+    }
+
+    #[test]
+    fn enter_and_escape_mean_what_they_always_do() {
+        let mut app = app();
+        assert_eq!(press(&mut app, &["tab", "enter"]), Some(Outcome::Confirm));
+        assert_eq!(press(&mut app, &["esc"]), Some(Outcome::Cancel));
+    }
+
+    #[test]
+    fn the_row_is_barred_while_the_arrows_are_on_it() {
+        let mut app = app();
+        let resting = plain(&app.frame(100, 20));
+        assert!(resting.contains("\n   agent "), "{}", resting);
+        press(&mut app, &["tab"]);
+        let focused = plain(&app.frame(100, 20));
+        assert!(focused.contains("\n \u{258c} agent "), "{}", focused);
+    }
+
+    #[test]
+    fn the_hints_are_the_rows_own_while_the_arrows_are_on_it() {
+        let mut app = app();
+        assert!(plain(&app.frame(107, 20)).contains("\u{21e5} agents"));
+        press(&mut app, &["tab"]);
+        let text = plain(&app.frame(107, 20));
+        for hint in [
+            "\u{2190}\u{2192} agent",
+            "\u{21e7}\u{2190}\u{2192} move",
+            "^A add",
+            "^E edit",
+            "^X remove",
+            "\u{21e5} back",
+        ] {
+            assert!(text.contains(hint), "{:?} in {}", hint, text);
+        }
+    }
+
+    #[test]
+    fn a_click_on_a_chip_puts_the_arrows_on_the_row() {
+        let mut app = app();
+        app.frame(100, 20);
+        let (start, _) = app.chip_spans[2];
+        let (chip_row, row_top) = (app.chip_row, app.row_top);
+        click(&mut app, start + 2, chip_row + 1);
+        assert_eq!(app.agent().label, "codex");
+        assert_eq!(app.focus, Focus::Agent);
+        click(&mut app, 5, row_top + 2);
+        assert_eq!(app.focus, Focus::Folder);
+    }
+}
+
+mod arranging {
+    use super::*;
+
+    /// A picker whose row came through a roster, as the real one's does.
+    fn app() -> Picker {
+        let mut roster = Roster::default();
+        let chips = roster.arrange(chips());
+        let mut app = PickerSpec { catalog: catalog(&["a"]), chips: Some(chips), ..Default::default() }.build();
+        app.roster = roster;
+        app
+    }
+
+    fn labels(app: &Picker) -> Vec<String> {
+        app.chips.iter().map(|chip| chip.label.clone()).collect()
+    }
+
+    fn on(app: &mut Picker, label: &str) {
+        app.focus = Focus::Agent;
+        app.chip = app.chips.iter().position(|chip| chip.label == label).expect("a chip by that name");
+    }
+
+    fn fill(app: &mut Picker, name: &str, command: &str) {
+        press(app, &["ctrl+a"]);
+        app.insert(name, false);
+        if !command.is_empty() {
+            press(app, &["tab"]);
+            app.insert(command, false);
+        }
+        press(app, &["enter"]);
+    }
+
+    #[test]
+    fn shift_and_an_arrow_carry_the_chip_along() {
+        let mut app = app();
+        on(&mut app, "claude");
+        press(&mut app, &["shift+right"]);
+        assert_eq!(labels(&app), vec!["shell", "codex", "claude", "pi"]);
+        assert_eq!(app.agent().label, "claude");
+        press(&mut app, &["shift+left", "shift+left"]);
+        assert_eq!(labels(&app), vec!["claude", "shell", "codex", "pi"]);
+        assert_eq!(app.roster.order, vec!["claude", "", "codex", "pi"]);
+    }
+
+    #[test]
+    fn the_other_spellings_of_a_modified_arrow_move_it_too() {
+        for (left, right) in [("alt+left", "alt+right"), ("ctrl+left", "ctrl+right"), ("alt+b", "alt+f")] {
+            let mut app = app();
+            on(&mut app, "claude");
+            press(&mut app, &[right]);
+            assert_eq!(labels(&app), vec!["shell", "codex", "claude", "pi"], "{}", right);
+            press(&mut app, &[left]);
+            assert_eq!(labels(&app), vec!["shell", "claude", "codex", "pi"], "{}", left);
+        }
+    }
+
+    #[test]
+    fn a_chip_stops_at_the_end_of_the_row() {
+        let mut app = app();
+        on(&mut app, "pi");
+        press(&mut app, &["shift+right"]);
+        assert_eq!(labels(&app), vec!["shell", "claude", "codex", "pi"]);
+        on(&mut app, "shell");
+        press(&mut app, &["shift+left"]);
+        assert_eq!(labels(&app), vec!["shell", "claude", "codex", "pi"]);
+    }
+
+    #[test]
+    fn the_keys_do_nothing_to_the_row_while_the_arrows_are_on_the_folder() {
+        let mut app = app();
+        press(&mut app, &["shift+right", "ctrl+x", "delete", "ctrl+a", "ctrl+e"]);
+        assert_eq!(labels(&app), vec!["shell", "claude", "codex", "pi"]);
+        assert!(app.editor.is_none());
+    }
+
+    #[test]
+    fn ctrl_x_takes_the_chip_off_and_says_how_to_get_it_back() {
+        let mut app = app();
+        on(&mut app, "claude");
+        press(&mut app, &["ctrl+x"]);
+        assert_eq!(labels(&app), vec!["shell", "codex", "pi"]);
+        assert_eq!(app.agent().label, "codex");
+        assert_eq!(app.roster.hidden, vec!["claude"]);
+        assert!(app.status.as_deref().unwrap_or("").contains("^Z"));
+    }
+
+    #[test]
+    fn taking_the_last_chip_off_leaves_you_on_the_one_before() {
+        let mut app = app();
+        on(&mut app, "pi");
+        press(&mut app, &["delete"]);
+        assert_eq!(app.agent().label, "codex");
+    }
+
+    #[test]
+    fn the_shell_stays() {
+        let mut app = app();
+        on(&mut app, "shell");
+        press(&mut app, &["ctrl+x"]);
+        assert_eq!(labels(&app).len(), 4);
+        assert!(app.status.as_deref().unwrap_or("").contains("shell"));
+    }
+
+    #[test]
+    fn ctrl_z_puts_it_back_where_it_was() {
+        let mut app = app();
+        on(&mut app, "claude");
+        press(&mut app, &["ctrl+x", "ctrl+z"]);
+        assert_eq!(labels(&app), vec!["shell", "claude", "codex", "pi"]);
+        assert_eq!(app.agent().label, "claude");
+        assert!(app.roster.hidden.is_empty());
+        press(&mut app, &["ctrl+z"]);
+        assert_eq!(labels(&app).len(), 4); // once, not again
+    }
+
+    #[test]
+    fn a_name_is_enough_to_add_an_agent() {
+        let mut app = app();
+        on(&mut app, "claude");
+        fill(&mut app, "agp", "");
+        assert_eq!(labels(&app), vec!["shell", "claude", "agp", "codex", "pi"]);
+        assert_eq!(app.agent(), &Agent::custom("agp", "agp", ""));
+        assert_eq!(app.focus, Focus::Agent);
+        assert!(app.editor.is_none());
+        assert_eq!(app.roster.custom.len(), 1);
+        assert_eq!(app.roster.order, vec!["", "claude", "agp", "codex", "pi"]);
+    }
+
+    #[test]
+    fn a_command_that_names_an_agent_is_like_that_agent() {
+        let mut app = app();
+        on(&mut app, "pi");
+        fill(&mut app, "opus", "claude --model opus");
+        assert_eq!(app.agent(), &Agent::custom("opus", "claude --model opus", "claude"));
+        assert!(app.can_skip());
+    }
+
+    #[test]
+    fn an_agent_like_nothing_cannot_skip_its_prompts() {
+        let mut app = app();
+        on(&mut app, "pi");
+        fill(&mut app, "agp", "");
+        assert!(!app.can_skip());
+    }
+
+    #[test]
+    fn the_like_field_is_set_with_the_arrows_or_a_letter() {
+        let mut app = app();
+        on(&mut app, "pi");
+        press(&mut app, &["ctrl+a"]);
+        app.insert("agp", false);
+        press(&mut app, &["tab", "tab", "right"]);
+        assert_eq!(app.editor.as_ref().unwrap().like(), "claude");
+        app.insert("c", false);
+        assert_eq!(app.editor.as_ref().unwrap().like(), "codex");
+        press(&mut app, &["left", "enter"]);
+        assert_eq!(app.agent(), &Agent::custom("agp", "agp", "claude"));
+    }
+
+    #[test]
+    fn enter_in_the_form_saves_the_agent_and_opens_no_tab() {
+        let mut app = app();
+        on(&mut app, "pi");
+        press(&mut app, &["ctrl+a"]);
+        app.insert("agp", false);
+        assert_eq!(press(&mut app, &["enter"]), None);
+    }
+
+    #[test]
+    fn escape_in_the_form_leaves_the_form_and_not_the_popup() {
+        let mut app = app();
+        on(&mut app, "pi");
+        press(&mut app, &["ctrl+a"]);
+        app.insert("agp", false);
+        assert_eq!(press(&mut app, &["esc"]), None);
+        assert!(app.editor.is_none());
+        assert_eq!(labels(&app).len(), 4);
+    }
+
+    #[test]
+    fn what_is_typed_in_the_form_stays_out_of_the_folder() {
+        let mut app = app();
+        on(&mut app, "pi");
+        press(&mut app, &["ctrl+a"]);
+        app.insert("agp", false);
+        assert_eq!(app.query, "");
+    }
+
+    #[test]
+    fn a_form_with_no_name_says_so_and_stays() {
+        let mut app = app();
+        on(&mut app, "pi");
+        press(&mut app, &["ctrl+a", "enter"]);
+        assert!(!app.editor.as_ref().unwrap().error.is_empty());
+    }
+
+    #[test]
+    fn a_name_already_on_the_row_is_refused() {
+        let mut app = app();
+        on(&mut app, "pi");
+        fill(&mut app, "claude", "claude --model opus");
+        assert!(app.editor.as_ref().unwrap().error.contains("already"));
+        assert_eq!(labels(&app).len(), 4);
+    }
+
+    #[test]
+    fn naming_one_taken_off_the_row_brings_it_back() {
+        let mut app = app();
+        on(&mut app, "claude");
+        press(&mut app, &["ctrl+x"]);
+        fill(&mut app, "claude", "");
+        assert_eq!(app.agent(), &Agent::new("claude", "claude"));
+        assert!(app.roster.hidden.is_empty());
+        assert!(app.roster.custom.is_empty()); // the machine offers it: nothing to remember
+    }
+
+    #[test]
+    fn naming_a_kind_the_machine_did_not_offer_adds_it_as_herdrs_own() {
+        let mut app = app();
+        on(&mut app, "pi");
+        fill(&mut app, "gemini", "");
+        assert_eq!(app.agent(), &Agent::new("gemini", "gemini"));
+        assert_eq!(app.roster.custom.len(), 1);
+        assert_eq!(app.roster.custom[0].command, "");
+    }
+
+    #[test]
+    fn ctrl_e_changes_the_agent_where_it_stands() {
+        let mut app = app();
+        on(&mut app, "claude");
+        fill(&mut app, "agp", "");
+        press(&mut app, &["ctrl+e", "tab"]);
+        app.insert(" codex", false);
+        press(&mut app, &["enter"]);
+        assert_eq!(labels(&app), vec!["shell", "claude", "agp", "codex", "pi"]);
+        assert_eq!(app.agent(), &Agent::custom("agp", "agp codex", ""));
+        assert_eq!(app.roster.custom.len(), 1);
+    }
+
+    #[test]
+    fn renaming_an_agent_forgets_the_old_name() {
+        let mut app = app();
+        on(&mut app, "claude");
+        fill(&mut app, "agp", "");
+        press(&mut app, &["ctrl+e"]);
+        app.insert("2", false);
+        press(&mut app, &["enter"]);
+        assert_eq!(labels(&app), vec!["shell", "claude", "agp2", "codex", "pi"]);
+        assert_eq!(app.roster.custom.len(), 1);
+        assert_eq!(app.roster.custom[0].name, "agp2");
+        assert_eq!(app.roster.custom[0].command, "agp"); // the command it was added with
+    }
+
+    #[test]
+    fn changing_one_of_herdrs_own_gives_it_arguments() {
+        let mut app = app();
+        on(&mut app, "claude");
+        press(&mut app, &["ctrl+e"]);
+        app.insert(" --model opus", false); // the cursor waits after the command
+        press(&mut app, &["enter"]);
+        assert_eq!(app.agent(), &Agent::custom("claude", "claude --model opus", "claude"));
+        assert_eq!(labels(&app), vec!["shell", "claude", "codex", "pi"]);
+    }
+
+    #[test]
+    fn changing_one_of_herdrs_own_and_changing_nothing_leaves_it_herdrs() {
+        let mut app = app();
+        on(&mut app, "claude");
+        press(&mut app, &["ctrl+e", "enter"]);
+        assert_eq!(app.agent(), &Agent::new("claude", "claude"));
+        assert!(app.roster.custom.is_empty());
+    }
+
+    #[test]
+    fn the_shell_has_nothing_to_change() {
+        let mut app = app();
+        on(&mut app, "shell");
+        press(&mut app, &["ctrl+e"]);
+        assert!(app.editor.is_none());
+    }
+
+    #[test]
+    fn the_choice_carries_the_command() {
+        let tree = TempDir::with(&["one"]);
+        paths::clear_cache();
+        let mut app = PickerSpec { base: tree.path().to_string(), ..Default::default() }.build();
+        app.set_query(tree.join("one"), None);
+        on(&mut app, "pi");
+        fill(&mut app, "agp", "");
+        let choice = app.choice().expect("a choice");
+        assert_eq!(choice.agent.command.as_deref(), Some("agp"));
+    }
+
+    #[test]
+    fn a_folder_remembers_an_added_agent_by_its_name() {
+        let tree = TempDir::with(&["one"]);
+        paths::clear_cache();
+        let mut recents = Recents::new(None);
+        recents.touch(&tree.join("one"), "agp");
+        let mut chips = chips();
+        chips.push(Agent::custom("agp", "agp", "claude"));
+        let mut app = PickerSpec {
+            base: tree.path().to_string(),
+            recents: Some(recents),
+            chips: Some(chips),
+            ..Default::default()
+        }
+        .build();
+        app.set_query(tree.join("one"), None);
+        assert_eq!(app.agent().label, "agp");
+    }
+
+    #[test]
+    fn the_form_takes_the_whole_popup_and_says_what_will_run() {
+        let mut app = app();
+        on(&mut app, "pi");
+        press(&mut app, &["ctrl+a"]);
+        app.insert("opus", false);
+        press(&mut app, &["tab"]);
+        app.insert("claude --model opus", false);
+        let rows = app.frame(107, 28);
+        assert_eq!(rows.len(), 28);
+        let text = plain(&rows);
+        assert!(text.contains("add an agent"));
+        assert!(text.contains("claude --model opus --dangerously-skip-permissions"), "{}", text);
+        assert!(!text.contains("new tab in"));
+    }
+
+    #[test]
+    fn a_click_on_add_opens_the_form() {
+        let mut app = app();
+        app.frame(100, 20);
+        let (start, end) = app.add_span;
+        assert!(start >= 0 && end > start);
+        let chip_row = app.chip_row;
+        click(&mut app, start + 2, chip_row + 1);
+        assert!(app.editor.is_some());
+        // and a click while it is up does nothing behind it
+        click(&mut app, 5, 3);
+        assert!(app.editor.is_some());
+    }
+
+    #[test]
+    fn the_line_above_the_hints_names_the_command() {
+        let tree = TempDir::with(&["one"]);
+        paths::clear_cache();
+        let mut app = PickerSpec { base: tree.path().to_string(), ..Default::default() }.build();
+        app.set_query(tree.join("one"), None);
+        on(&mut app, "pi");
+        fill(&mut app, "opus", "claude --model opus");
+        app.status = None;
+        let text = plain(&app.frame(107, 28));
+        assert!(text.contains("opus  runs claude --model opus"), "{}", text);
     }
 }
 
@@ -188,14 +655,13 @@ mod completion {
     }
 
     #[test]
-    fn a_second_tab_then_moves_the_agent() {
+    fn a_second_tab_then_moves_on_to_the_agent_row() {
         let (tree, mut app) = setup();
         app.set_query(tree.join("alpha") + SEP, None);
-        let chip = app.chip;
         // The folder itself leads the list, so there is nothing left to extend.
         assert_eq!(app.ghost(), "");
         press(&mut app, &["tab"]);
-        assert_ne!(app.chip, chip);
+        assert_eq!(app.focus, Focus::Agent);
     }
 
     #[test]
@@ -331,7 +797,7 @@ mod remembered_agent {
         let mut app =
             PickerSpec { base: tree.path().to_string(), recents: Some(recents), ..Default::default() }.build();
         app.set_query(tree.join("one"), None);
-        press(&mut app, &["shift+tab"]); // always the chips, never the completion
+        press(&mut app, &["shift+tab", "right"]); // always the chips, never the completion
         let pinned = app.agent().kind.clone();
         app.set_query(tree.join("two"), None);
         assert_eq!(app.agent().kind, pinned);
