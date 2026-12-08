@@ -93,6 +93,9 @@ mod unix {
             "right" => "→",
             "tab" => "⇥",
             "shift+tab" => "⇧⇥",
+            "shift+left" => "⇧←",
+            "shift+right" => "⇧→",
+            "ctrl+a" => "^A",
             "enter" => "⏎",
             "backspace" => "⌫",
             "delete" => "⌦",
@@ -117,6 +120,9 @@ mod unix {
             "left" => b"\x1b[D",
             "tab" => b"\t",
             "shift+tab" => b"\x1b[Z",
+            "shift+left" => b"\x1b[1;2D",
+            "shift+right" => b"\x1b[1;2C",
+            "ctrl+a" => b"\x01",
             "enter" => b"\r",
             "backspace" => b"\x7f",
             "delete" => b"\x1b[3~",
@@ -328,9 +334,20 @@ mod unix {
         // skip toggle and the create mode all live under the list, and
         // explaining them over a list filtered down to one folder would waste
         // most of the popup.
-        r.say("⇧⇥ picks a different agent for the new tab");
+        r.say("⇥ puts the arrows on the agent row · ←→ pick the agent for the new tab");
         r.key("ctrl+u", 0.6);
-        r.repeat("shift+tab", 4, 0.7);
+        r.key("tab", 1.1);
+        r.repeat("left", 4, 0.7);
+
+        r.say("⇧←→ carries it along the row · the row stays the way you leave it");
+        r.repeat("shift+left", 2, 0.8);
+        r.repeat("shift+right", 2, 0.8);
+
+        r.say("^A adds your own · a name, and the command to run in the new tab");
+        r.key("ctrl+a", 1.3);
+        r.type_text("agp", 0.18);
+        r.hold(2.6);
+        r.key("esc", 0.9);
 
         r.say("^Y arms it to start with its permission prompts off");
         r.key("ctrl+y", 2.2);
